@@ -1,0 +1,370 @@
+{
+  "architecture": "LLM A.R.",
+  "default_policy": "deny_fast_path_and_no_automatic_reemit",
+  "guarantee_classes": [
+    "CAS_SUPPORTED",
+    "IDEMPOTENCY_KEY",
+    "READBACK_IMMEDIATE",
+    "READBACK_DELAYED",
+    "READBACK_PASSIVE",
+    "NON_FENCED_EXTERNAL"
+  ],
+  "tools": {
+    "browser_back": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_cdp": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_click": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_console": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_dialog": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_get_images": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_navigate": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_press": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_scroll": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_snapshot": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_type": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "browser_vision": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "clarify": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "close_terminal": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "computer_use": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "cronjob": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "delegate_task": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "discord": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "discord_admin": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "execute_code": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "feishu_doc_read": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "feishu_drive_add_comment": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "feishu_drive_list_comment_replies": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "feishu_drive_list_comments": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "feishu_drive_reply_comment": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "ha_call_service": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "ha_get_state": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "ha_list_entities": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "ha_list_services": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "image_generate": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_block": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_comment": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_complete": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_create": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_heartbeat": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_link": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_list": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_show": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "kanban_unblock": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "memory": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "readback_probe": "verify_memory",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "patch": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "readback_probe": "verify_patch",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "process": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "project_create": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "project_list": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "project_switch": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "read_file": {
+      "fast_path_eligible": true,
+      "output_schema_is_strong": true,
+      "readback_probe": "verify_read_file",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "read_terminal": {
+      "fast_path_eligible": true,
+      "output_schema_is_strong": true,
+      "readback_probe": "verify_read_terminal",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "search_files": {
+      "fast_path_eligible": true,
+      "output_schema_is_strong": true,
+      "readback_probe": "verify_search_files",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "session_search": {
+      "fast_path_eligible": true,
+      "output_schema_is_strong": true,
+      "readback_probe": "verify_session_search",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "skill_manage": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "skill_view": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "skills_list": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "terminal": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "readback_probe": "verify_terminal",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "text_to_speech": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "todo": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "readback_probe": "verify_todo",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "video_analyze": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "video_generate": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "vision_analyze": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "web_extract": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "web_search": {
+      "fast_path_eligible": true,
+      "output_schema_is_strong": true,
+      "readback_probe": "verify_web_search",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "write_file": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "readback_probe": "verify_write_file",
+      "side_effect_guarantee": "READBACK_IMMEDIATE"
+    },
+    "x_search": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "xai_video_edit": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "xai_video_extend": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "yb_query_group_info": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "yb_query_group_members": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "yb_search_sticker": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "yb_send_dm": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    },
+    "yb_send_sticker": {
+      "fast_path_eligible": false,
+      "output_schema_is_strong": false,
+      "side_effect_guarantee": "NON_FENCED_EXTERNAL"
+    }
+  },
+  "version": "0.2.8"
+}

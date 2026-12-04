@@ -1,0 +1,50 @@
+{
+  "url": "https://gemini.google.com/app",
+  "space_name": "webllm-gemini",
+  "space_id_file": "/tmp/webllm_space_id",
+  "min_interval_s": 20,
+  "jitter_s": 5,
+  "request_timeout_s": 120,
+  "node_timeout_s": 90,
+  "poll_interval_s": 3,
+  "model_prefs": ["快速", "Fast", "Flash"],
+  "selectors": {
+    "input": [
+      "rich-textarea [contenteditable=\"true\"]",
+      "div[contenteditable=\"true\"]"
+    ],
+    "send": [
+      "button[aria-label*=\"Send\"]",
+      "button[aria-label*=\"發送\"]",
+      "button[aria-label*=\"傳送\"]",
+      "button.send-button"
+    ],
+    "stop": [
+      "button[aria-label*=\"Stop\"]",
+      "button[aria-label*=\"停止\"]",
+      "button.stop-button"
+    ],
+    "reply": [
+      ".model-response-text",
+      "message-content"
+    ],
+    "model_menu": [
+      "button[aria-label*=\"model\"]",
+      "button[aria-label*=\"模型\"]",
+      "button.select-model-button"
+    ],
+    "file_input": ["input[type=file]"],
+    "upload_btn": [
+      "button[aria-label*=\"Upload\"]",
+      "button[aria-label*=\"上傳\"]",
+      "add-attachments-button",
+      "button[aria-label*=\"Attach\"]"
+    ],
+    "new_chat": [
+      "button[aria-label*=\"New chat\"]",
+      "a[aria-label*=\"New chat\"]",
+      "button[aria-label*=\"新對話\"]",
+      "a[aria-label*=\"新對話\"]"
+    ]
+  }
+}

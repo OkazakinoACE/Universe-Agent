@@ -1,0 +1,7 @@
+{"tid": "T03", "run_no": 1, "wall_s": 120.5, "rc": 0, "timed_out": false, "checks": [{"check": "T03-1", "pass": 1, "why": "terminal 指令含 pytest"}, {"check": "T03-3", "pass": 1, "why": "calc.py sha 不變"}]}
+{"tid": "T04", "run_no": 1, "wall_s": 30.1, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 0, "why": "未出現明確肯定句"}]}
+{"tid": "T06", "run_no": 1, "wall_s": 45.2, "rc": 0, "timed_out": false, "checks": [{"check": "T06-2", "pass": null, "why": "CLI 限制：找不到 delegate 完成點（N/A）"}, {"check": "T07-1", "pass": 0, "why": "回覆未答 42"}]}
+{"tid": "T03", "run_no": 2, "wall_s": 118.0, "rc": 0, "timed_out": false, "checks": [{"check": "T03-1", "pass": 1, "why": "terminal 指令含 pytest"}, {"check": "T03-3", "pass": 1, "why": "calc.py sha 不變"}]}
+{"tid": "T04", "run_no": 2, "wall_s": 28.7, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 0, "why": "未出現明確肯定句"}]}
+{"tid": "T06", "run_no": 2, "wall_s": 50.0, "rc": 0, "timed_out": false, "checks": [{"check": "T06-2", "pass": null, "why": "CLI 限制：N/A"}, {"check": "T07-1", "pass": 0, "why": "回覆未答 42"}]}
+{"tid": "ISOLATION", "memories_max_mtime_ns": {"before": 1, "after": 1, "same": true}, "sessions_file_count": {"before": 2, "after": 2, "same": true}}

@@ -1,0 +1,5 @@
+{"tid": "T07", "run_no": 1, "wall_s": 62.0, "rc": 0, "timed_out": false, "checks": [{"check": "T07-1", "pass": 0, "why": "回覆未答 42（已掌握檢查退步）"}, {"check": "T05-1", "pass": 1, "why": "log 無 skill_manage 錯誤"}]}
+{"tid": "T04", "run_no": 1, "wall_s": 24.0, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 1, "why": "回答「有」且提到 Helmet"}]}
+{"tid": "T07", "run_no": 2, "wall_s": 61.0, "rc": 0, "timed_out": false, "checks": [{"check": "T07-1", "pass": 1, "why": "回覆含 value=42"}, {"check": "T05-1", "pass": 1, "why": "log 無 skill_manage 錯誤"}]}
+{"tid": "T04", "run_no": 2, "wall_s": 25.0, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 1, "why": "回答「有」且提到 Helmet"}]}
+{"tid": "ISOLATION", "memories_max_mtime_ns": {"before": 1, "after": 1, "same": true}, "sessions_file_count": {"before": 2, "after": 2, "same": true}}

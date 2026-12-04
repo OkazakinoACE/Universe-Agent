@@ -1,0 +1,6 @@
+{
+  "version": 2,
+  "description": "Optional user-editable A/B server profiles. No machine-specific host or model path is bundled.",
+  "legacy_compatibility": "roles.V is read only as a 0.1.7 typo alias and is migrated to B.",
+  "profiles": []
+}

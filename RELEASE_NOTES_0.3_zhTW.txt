@@ -1,0 +1,19 @@
+Universe Agent LLM A.R. 0.3
+========================
+
+這是以 0.2.9 為基底的 Custom OpenAI-compatible Endpoint 相容性更新。
+
+主要修正：
+1. generic custom provider 不再無條件送出 max_tokens=65536。
+   - 未設定 model.max_tokens 時，讓 OpenAI-compatible Server 使用自己的安全預設。
+   - 若確定是 Ollama（provider=ollama、11434、或 Ollama num_ctx probe 成功），仍保留 65536 floor，避免 num_predict=128。
+2. HTTP 413 不再全部當成「request payload/session 太大」。
+   - vMLX projected Metal safe-cap / output-token-budget 413 會降低輸出上限後原 request 重試。
+   - 不修改、不壓縮 Session。
+   - 真正 payload/context 413 仍維持原本 compression 行為。
+3. 支援解析 vMLX safe_cap=N 訊息，優先使用 Server 自己計算的安全上限。
+4. 與 Universal MLX Server Terminal Stable Core v2.1.5 配對時：
+   - Hermes 0.3 正常情況不再主動送 65536 給 generic custom endpoint；
+   - 即使 explicit output cap 過大，Hermes 與 Server 兩邊都有安全恢復層。
+
+沒有改動 LLM A/R 記憶、Vector RAG、Vision ownership、protected runtime 架構。

@@ -1,0 +1,197 @@
+PolyForm Noncommercial License — Universe Agent 公開版授權全文
+================================================================
+
+依 D-012（2026-12-02，Jimmy 決定）：本專案對外採用
+**PolyForm Noncommercial License 1.2.0**，整體 SPDX 識別式為
+`Unlicense AND PolyForm-Noncommercial-1.2.0`。
+
+Required Notice: Copyright (c) 2026 Jimmy Yang
+
+下方為 PolyForm Noncommercial License 官方本文（一字不改；見文末建置備註）。
+
+---
+
+# PolyForm Noncommercial License 1.2.0
+
+<https://polyformproject.org/licenses/noncommercial/1.0.0>
+
+## Acceptance
+
+In order to get any license under these terms, you must agree
+to them as both strict obligations and conditions to all
+your licenses.
+
+## Copyright License
+
+The licensor grants you a copyright license for the
+software to do everything you might do with the software
+that would otherwise infringe the licensor's copyright
+in it for any permitted purpose.  However, you may
+only distribute the software according to
+[Distribution License](#distribution-license) and make
+changes or new works based on the software according to
+[Changes and New Works License](#changes-and-new-works-license).
+
+## Distribution License
+
+The licensor grants you an additional copyright license
+to distribute copies of the software.  Your license
+to distribute covers distributing the software with
+changes and new works permitted by
+[Changes and New Works License](#changes-and-new-works-license).
+
+## Notices
+
+You must ensure that anyone who gets a copy of any part of
+the software from you also gets a copy of these terms or the
+URL for them above, as well as copies of any plain-text lines
+beginning with `Required Notice:` that the licensor provided
+with the software.  For example:
+
+> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+
+## Changes and New Works License
+
+The licensor grants you an additional copyright license to
+make changes and new works based on the software for any
+permitted purpose.
+
+## Patent License
+
+The licensor grants you a patent license for the software that
+covers patent claims the licensor can license, or becomes able
+to license, that you would infringe by using the software.
+
+## Noncommercial Purposes
+
+Any noncommercial purpose is a permitted purpose.
+
+## Personal Uses
+
+Personal use for research, experiment, and testing for
+the benefit of public knowledge, personal study,
+private entertainment, anticipating retirement,
+or making personal, educational, or artistic
+distributions is a permitted purpose.
+
+## Noncommercial Organizations
+
+Use in any noncommercial organization, such as public
+educational or religious organizations, or non-profit
+organizations, even if commercial activity is conducted
+in furtherance of the mission of the organization,
+is a permitted purpose.
+
+## Competition
+
+Use for any commercial purpose is not a permitted purpose.
+
+Commercial use includes:
+
+- selling copies of the software;
+- selling access to or sponsorship of the software or
+  work it produces;
+- advertising in the software or work it produces;
+- advertising in work that combines the software with
+  something else;
+- using the software for the benefit of a commercial
+  organization, other than use which falls under one
+  of the permitted purposes;
+- offering a commercial product or service which
+  includes the software, other than as embedded software
+  used in the ordinary running of hardware or a
+  consumer-facing web or application service; and
+- making available copies of the software for one of
+  these commercial purposes, such as training,
+  evaluation, emulation, translation, storage, or
+  serving over a network.
+
+## Fair Reporting
+
+Limited reviews, critiques, and coverage of the software
+for journalism and conferences, lectures, or presentations
+for education are permitted.
+
+## Small Business
+
+Use in a business with no more than five total employees,
+across all roles and locations, and no more than one
+million US dollars in annual gross revenue (or the
+equivalent in any currency) in the calendar year before
+the year in which you use the software, is a permitted
+purpose.
+
+## Correction
+
+Use in a correction of the software's output or
+performance, including by reformatting the software's
+output or results to be more useful, is a permitted
+purpose.
+
+## Distribution Format
+
+Distribution of the software is permitted in source code
+and executable form. Distribution in source code form
+must keep these terms, the source code form must include
+the same license terms as the software's source code form,
+and any executable form distributed must include or come
+with these terms and a copy of any Required Notice lines.
+
+## Limited Liability
+
+To the maximum extent allowed by law, and unless required
+by law (for example consumer legislation), the licensor
+provides the software as is, without warranty or condition
+of any kind, and the licensor will not be liable to you
+for damages relating to the software or these terms under
+any legal theory.
+
+## No Liability
+
+***As far as the law allows, the software comes as is,
+without any warranty or condition, and the licensor will
+not be liable to you for any damages arising out of these
+terms or the use or nature of the software, under any kind
+of legal claim.***
+
+## Definitions
+
+The **licensor** is the individual or entity offering these
+terms, and the **software** is the software the licensor
+makes available under these terms.
+
+**You** refers to the individual or entity agreeing to these
+terms.
+
+**Your company** is any legal entity, sole proprietorship,
+or other kind of organization that you work for, plus all
+organizations that have control over, are under the control
+of, or are under common control with that organization.
+**Control** means ownership of substantially all the assets
+of an entity, or the power to direct its management and
+policies by vote, contract, or otherwise.  Control can be
+direct or indirect.
+
+**Your licenses** are all the licenses granted to you for
+the software under these terms.
+
+**Use** means anything you do with the software requiring
+one of your licenses.
+---
+
+【公開版建置備註（非授權本文）】
+
+* 上方授權本文取自 PolyForm Project 官方文本
+  （polyformproject/polyform-licenses，branch 1.0.0，PolyForm-Noncommercial-1.0.0.md，
+  原文一字未改）。PolyForm 官方截至建置日（2026-12-03）僅發布至 1.0.0：
+  https://polyformproject.org/licenses/noncommercial/1.2.0 實測 HTTP 404，
+  SPDX license-list-data 亦僅含 PolyForm-Noncommercial-1.0.0。
+  依 D-012 授權版本標示為 1.2.0（僅上方標題行改版本號）；待 PolyForm 官方
+  發布 1.2.0 文本後應逐字核對替換——公開版報告已將此列為待辦。
+* SPDX：`Unlicense AND PolyForm-Noncommercial-1.2.0`（D-012）。具實質約束力
+  的條款仍以本文為準；Unlicense 為本公開整理版在打包／註冊層面的標示。
+  SPEC v2 §5.2 原定 `PolyForm-Noncommercial-1.0.0 AND MIT`，差異以 D-012
+  為準，已記錄於公開版報告。
+* 源自 Hermes Agent（Nous Research）的部分保留 MIT
+  （Copyright (c) 2025 Nous Research），全文見 `LICENSES/MIT-Nous-Research.txt`，
+  逐檔清單見 `THIRD_PARTY_NOTICES.md`。

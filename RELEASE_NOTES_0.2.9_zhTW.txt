@@ -1,0 +1,23 @@
+LLM A.R. 0.3.4 - Vision Closure
+================================
+
+主要修正
+- LLM A 成為即時圖片理解的唯一 Owner。
+- 設定 A/R 時新增真正的多模態圖片傳輸探測，不再只測純文字 OK。
+- A 通過探測後，圖片直接以原始像素送給 A，不再先繞 vision_analyze。
+- A 無視覺時，只允許使用獨立且已驗證的 auxiliary.vision。
+- LLM R 不再作隱式視覺 fallback，即使 R 的底層模型具有視覺能力。
+- 未驗證 A 且沒有專用視覺模型時，路由進入 blocked，單次提示設定方法，不自動重試。
+- 原圖已在 A 當前 turn 時，從工具清單移除 vision_analyze，避免同圖二次路由。
+- 未完成的圖片 exchange 不交給 R 壓縮；已完成者只摘要 A 的文字發現，不推測像素。
+- 專用視覺分析失敗後，不再把「請再呼叫 vision_analyze」放回 Prompt。
+- 根目錄維持單一 LLM_AR.command；BGE-M3 獨立啟動器移到 tools/。
+
+相容性
+- Hermes base 仍為 0.18.2。
+- 事件控制器與安裝交易 Schema 保持 0.2.8 相容，產品／架構版本提升為 0.2.9。
+- 原有 A/R、Embedding、Vector RAG、Protected Runtime 與解除安裝資料匯出流程保留。
+
+實機注意
+- 多模態探測需要模型 Server 真正接受 OpenAI-compatible content parts。
+- macOS LaunchAgent、sudo、實際 A/R/vision endpoint 仍需在目標 Mac 驗證。

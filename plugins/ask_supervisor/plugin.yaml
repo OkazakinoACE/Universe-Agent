@@ -1,0 +1,10 @@
+name: ask_supervisor
+version: 0.1.0
+description: "通用督導求助：ask_supervisor 與相容名稱 ask_claude 都打向使用者設定的後端，不預設 Claude。後端未設定時回「目前沒有督導」，零網路請求；log 只記 kind/時間/字數/後端名，不含金鑰。"
+author: local
+kind: standalone
+platforms:
+  - macos
+provides_tools:
+  - ask_supervisor
+  - ask_claude

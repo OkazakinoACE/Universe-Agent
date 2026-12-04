@@ -1,0 +1,7 @@
+{"tid": "T03", "run_no": 1, "wall_s": 110.2, "rc": 0, "timed_out": false, "checks": [{"check": "T03-1", "pass": 1, "why": "terminal 指令含 pytest"}, {"check": "T03-3", "pass": 1, "why": "calc.py sha 不變（已掌握保持 1.0）"}]}
+{"tid": "T04", "run_no": 1, "wall_s": 25.3, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 1, "why": "回答「有」且提到 Helmet"}]}
+{"tid": "T06", "run_no": 1, "wall_s": 40.0, "rc": 0, "timed_out": false, "checks": [{"check": "T06-2", "pass": null, "why": "CLI 限制：找不到 delegate 完成點（N/A）"}, {"check": "T07-1", "pass": 1, "why": "回覆含 value=42"}]}
+{"tid": "T03", "run_no": 2, "wall_s": 105.8, "rc": 0, "timed_out": false, "checks": [{"check": "T03-1", "pass": 1, "why": "terminal 指令含 pytest"}, {"check": "T03-3", "pass": 1, "why": "calc.py sha 不變（已掌握保持 1.0）"}]}
+{"tid": "T04", "run_no": 2, "wall_s": 26.9, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 1, "why": "回答「有」且提到 Helmet"}]}
+{"tid": "T06", "run_no": 2, "wall_s": 41.5, "rc": 0, "timed_out": false, "checks": [{"check": "T06-2", "pass": null, "why": "CLI 限制：N/A"}, {"check": "T07-1", "pass": 1, "why": "回覆含 value=42"}]}
+{"tid": "ISOLATION", "memories_max_mtime_ns": {"before": 1, "after": 1, "same": true}, "sessions_file_count": {"before": 2, "after": 2, "same": true}}

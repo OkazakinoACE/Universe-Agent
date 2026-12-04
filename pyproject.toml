@@ -1,0 +1,705 @@
+# PEP 639 SPDX license expression (`license = "PolyForm-Noncommercial-1.2.0 AND MIT"` below) requires
+# setuptools>=77. Keep this floor in lockstep with the `license` form in
+# [project]; an older build backend rejects the string form.
+[build-system]
+requires = ["setuptools>=77.0,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "universe-agent"
+version = "1.3.0"
+description = "The self-improving AI agent — creates skills from experience, improves them during use, and runs anywhere"
+readme = "README.md"
+# Upper bound is load-bearing, not cosmetic. uv resolves the project's
+# Python from `requires-python`, and an inherited `UV_PYTHON` env var (or a
+# fresh distro whose newest interpreter uv auto-picks) will otherwise select
+# 3.14, where Rust-backed transitives (e.g. pydantic-core) have no cp314
+# wheel yet and fall back to a maturin source build that fails. Capping at
+# <3.14 makes uv refuse 3.14 with a clear error instead of attempting that
+# build. Raise the ceiling once our Rust transitives ship cp314 wheels.
+requires-python = ">=3.11,<3.14"
+authors = [{ name = "Jimmy Yang" }]
+license = "Unlicense AND PolyForm-Noncommercial-1.2.0"
+license-files = ["LICENSE", "polyform.txt", "THIRD_PARTY_NOTICES.md"]
+dependencies = [
+  # Core — every direct dep is exact-pinned to ==X.Y.Z (no ranges).
+  # Rationale: ranges allow PyPI to ship a fresh version of a transitive
+  # at any time without a code review on our side. Exact pins mean the
+  # only way a new package version reaches a user is via an intentional
+  # update on our end (bump the pin in this file, regenerate uv.lock).
+  # This was tightened on 2026-05-12 in response to the Mini Shai-Hulud
+  # worm hitting mistralai 2.4.6 on PyPI; if that release had been
+  # captured by `mistralai>=2.3.0,<3` rather than an exact pin, every
+  # install in the hours before the quarantine would have pulled it.
+  #
+  # When updating: bump the version below AND regenerate uv.lock with
+  # `uv lock` so the transitive resolution stays consistent. Don't
+  # introduce ranges back without a written justification.
+  #
+  # Scope rule: only packages used by EVERY hermes session belong here.
+  # Anything that's provider-specific (`anthropic`, `firecrawl-py`,
+  # `exa-py`, `fal-client`, `edge-tts`, `parallel-web`) belongs in an
+  # extra and gets lazy-installed via `tools/lazy_deps.py` when the
+  # user picks that backend. Smaller `dependencies` = smaller blast
+  # radius for the next supply-chain attack.
+  "openai==2.24.0",
+  "certifi==2026.5.20",
+  "python-dotenv==1.2.2",
+  "fire==0.7.1",
+  "httpx[socks]==0.28.1",
+  "rich==14.3.3",
+  "tenacity==9.1.4",
+  "pyyaml==6.0.3",
+  "ruamel.yaml==0.18.17",
+  "requests==2.33.0",  # CVE-2026-25645
+  "jinja2==3.1.6",
+  # Bumped from 2.12.5 to 2.13.4 to pull in pydantic-core 2.46.4.
+  # pydantic-core 2.41.5 (pulled by 2.12.5) segfaults when the OpenAI SDK's
+  # Responses API resource is exercised from a non-main thread, which is the
+  # codex_responses dispatch in agent/chat_completion_helpers.py:_call.
+  "pydantic==2.13.4",
+  # Interactive CLI (prompt_toolkit is used directly by cli.py)
+  "prompt_toolkit==3.0.52",
+  # Cron scheduler (built-in feature — scheduled cron/interval jobs use croniter).
+  "croniter==6.0.0",
+  # ``packaging`` is imported directly on three production paths but was never
+  # declared, so it only reached users transitively (pip/uv pull it for other
+  # tools). The slim official Docker image ships without it, where the
+  # try/except-ImportError fallbacks silently degrade: Hindsight's
+  # ``_meets_minimum_version`` disables update_mode='append' (#40503),
+  # tools/lazy_deps.py treats every version constraint as satisfied, and
+  # hermes_cli/main.py drops to naive requirement parsing. Pure-Python
+  # py3-none-any wheel, no compiled extensions — safe to ship everywhere.
+  # Pinned to the version already resolved in uv.lock (no resolution churn).
+  "packaging==26.0",
+  # Markdown -> HTML conversion for rich message delivery (Matrix
+  # `formatted_body`, and the `send_message` tool's HTML path). Now on the
+  # DEFAULT delivery path, not matrix-specific: without it both
+  # gateway/platforms/matrix.py and tools/send_message_tool.py silently fall
+  # back to plain text, so cron/agent deliveries render raw `##`/`**`/tables
+  # in clients like Element (see #32486). Pure-Python py3-none-any wheel
+  # (~108KB, no compiled extensions, no platform constraints), so unlike the
+  # matrix extra's `mautrix`/`python-olm` it's safe to ship everywhere — keeps
+  # it out of the lazy-install path that exists only for the heavy matrix deps.
+  "Markdown==3.10.2",
+  # Skills Hub (GitHub App JWT auth — optional, only needed for bot identity)
+  "PyJWT[crypto]==2.13.0",  # PYSEC-2026-175/177/178/179
+  # urllib3 2.7.0 fixes GHSA-mf9v-mfxr-j63j (decompression-bomb bypass)
+  # and GHSA-qccp-gfcp-xxvc (header leak across origins).
+  "urllib3>=2.7.0,<3",
+  # cryptography is pulled in transitively by PyJWT[crypto]; pin it explicitly
+  # so the WeCom/Weixin crypto paths can't drift below the CVE-fixed floor.
+  "cryptography==46.0.7",  # CVE-2026-39892, CVE-2026-34073
+  # Windows has no IANA tzdata shipped with the OS, so Python's ``zoneinfo``
+  # (PEP 615) raises ``ZoneInfoNotFoundError`` for every non-UTC timezone
+  # out of the box.  ``tzdata`` ships the Olson database as a data package
+  # Python resolves automatically.  No-op on Linux/macOS (which have
+  # /usr/share/zoneinfo).  Credits: PR #13182 (@sprmn24).
+  "tzdata==2025.3; sys_platform == 'win32'",
+  # Cross-platform process / PID management.  `psutil` is the canonical
+  # answer for "is this PID alive" and process-tree walking across Linux,
+  # macOS and Windows.  It replaces POSIX-only idioms like `os.kill(pid, 0)`
+  # (which is a silent killer on Windows — see CONTRIBUTING.md) and
+  # `os.killpg` (which doesn't exist on Windows).
+  "psutil==7.2.2",
+  # Browser CDP supervisor + browser_dialog import this directly. Keep core
+  # so browser tool discovery doesn't fail on lean installs.
+  "websockets==15.0.1",
+  # .gitignore-aware file matching for desktop build stamp.
+  "pathspec==1.1.1",
+  "fastapi>=0.104.0,<1",
+  "uvicorn[standard]>=0.24.0,<1",
+  # Streaming multipart uploads for the dashboard file manager (NS-501).
+  # FastAPI's UploadFile/Form depend on python-multipart; it is NOT pulled in
+  # by fastapi itself, so the dashboard's multipart upload endpoint would 500
+  # without an explicit dependency here (and in the `web` extra below).
+  "python-multipart>=0.0.9,<1",
+  "ptyprocess>=0.7.0,<1; sys_platform != 'win32'",
+  "pywinpty>=2.0.0,<3; sys_platform == 'win32'",
+  # Image resize recovery for the vision tools. Pillow shrinks oversized images
+  # (>5 MB or >8000px) at embed time; without it the byte AND pixel-dimension
+  # shrink paths no-op, so an oversized image bakes into immutable history and
+  # bricks the session on Anthropic's non-retryable 400. Pure-wheel, no system
+  # libs required for the codecs we use, so it's safe to ship in the base
+  # install rather than gating it behind an extra + a mid-session lazy install
+  # (which deadlocked the CLI under prompt_toolkit — see #40490).
+  "Pillow==12.2.0",
+  # Windows log rotation. Stdlib ``RotatingFileHandler.doRollover()`` uses
+  # ``os.rename()`` which fails with ``PermissionError [WinError 32]`` on
+  # Windows whenever any other process holds an append-mode handle on
+  # ``agent.log`` (always the case in Hermes — TUI, gateway, ``hy_memory``
+  # server, MCP servers, and on-demand CLI commands all log from separate
+  # processes), pinning ``agent.log`` at the 5 MiB threshold and spamming
+  # stderr on every emit (see #44873). ``concurrent-log-handler`` wraps the
+  # rename in a cross-process file lock (via ``portalocker``: pywin32 on
+  # Windows) so only one process rotates at a time. ``hermes_logging.py``
+  # aliases it ONLY on Windows — POSIX renames an open file fine, so stdlib
+  # already works there and managed-mode perms depend on its exact lifecycle.
+  # Hence the ``sys_platform == 'win32'`` marker: the dep (and its portalocker
+  # / pywin32 tree) ships only where it's actually used.
+  "concurrent-log-handler==0.9.29; sys_platform == 'win32'",
+]
+
+[project.urls]
+Repository = "https://github.com/OkazakinoACE/Universe-Agent"
+Issues = "https://github.com/OkazakinoACE/Universe-Agent/issues"
+[project.optional-dependencies]
+# Canonical install profiles (0.2.9 CLI-unified).
+# Provider/platform-specific lazy installers may still install individual wheels,
+# but project metadata exposes only these ten supported profiles.
+
+dev = [
+  "debugpy==1.8.20",
+  "pytest==9.0.2",
+  "pytest-asyncio==1.3.0",
+  "mcp==1.26.0",
+  "starlette==1.0.1",
+  "ty==0.0.21",
+  "ruff==0.15.10",
+  "setuptools==81.0.0",
+]
+
+providers = [
+  "anthropic==0.87.0",
+  "boto3==1.42.89",
+  "google-auth==2.55.1",
+  "azure-identity==1.25.3",
+  "mistralai==2.4.8",
+  "nemo-relay==0.3",
+]
+
+search = [
+  "exa-py==2.10.2",
+  "firecrawl-py==4.17.0",
+  "parallel-web==0.4.2",
+]
+
+media = [
+  "fal-client==0.13.1",
+  "edge-tts==7.2.7",
+  "elevenlabs==1.59.0",
+  "faster-whisper==1.2.1",
+  "sounddevice==0.5.5",
+  "numpy==2.4.3",
+  "youtube-transcript-api==1.2.4",
+]
+
+messaging = [
+  "python-telegram-bot[webhooks]==22.6",
+  "discord.py[voice]==2.7.1",
+  "aiohttp==3.14.1",
+  "brotlicffi==1.2.0.1",
+  "slack-bolt==1.27.0",
+  "slack-sdk==3.40.1",
+  "qrcode==7.4.2",
+  "mautrix[encryption]==0.21.0",
+  "aiosqlite==0.22.1",
+  "asyncpg==0.31.0",
+  "aiohttp-socks==0.11.0",
+  "defusedxml==0.7.1",
+  "microsoft-teams-apps==2.0.13.4",
+]
+
+messaging-cn = [
+  "dingtalk-stream==0.24.3",
+  "alibabacloud-dingtalk==2.2.42",
+  "qrcode==7.4.2",
+  "lark-oapi==1.5.3",
+]
+
+cloud-sandbox = [
+  "modal==1.3.4",
+  "daytona==0.155.0",
+]
+
+memory = [
+  "hindsight-client==0.6.1",
+  "honcho-ai==2.0.1",
+  "supermemory==3.50.0",
+  "mem0ai==2.0.10",
+]
+
+runtime = [
+  "simple-term-menu==1.6.6",
+  "mcp==1.26.0",
+  "starlette==1.0.1",
+  "agent-client-protocol==0.9.0",
+  "google-api-python-client==2.194.0",
+  "google-auth-oauthlib==1.3.1",
+  "google-auth-httplib2==0.3.1",
+  "fastapi==0.133.1",
+  "uvicorn[standard]==0.41.0",
+  "python-multipart==0.0.27",
+]
+
+all = [
+  "simple-term-menu==1.6.6",
+  "mcp==1.26.0",
+  "starlette==1.0.1",
+  "aiohttp==3.14.1",
+  "agent-client-protocol==0.9.0",
+  "google-api-python-client==2.194.0",
+  "google-auth-oauthlib==1.3.1",
+  "google-auth-httplib2==0.3.1",
+  "fastapi==0.133.1",
+  "uvicorn[standard]==0.41.0",
+  "python-multipart==0.0.27",
+  "youtube-transcript-api==1.2.4",
+]
+
+[project.scripts]
+universe = "hermes_cli.main:main"
+hermes = "hermes_cli.main:main"
+hermes-agent = "run_agent:main"
+hermes-acp = "acp_adapter.entry:main"
+
+[tool.setuptools]
+py-modules = ["run_agent", "model_tools", "toolsets", "batch_runner", "trajectory_compressor", "toolset_distributions", "cli", "hermes_bootstrap", "hermes_constants", "hermes_state", "hermes_time", "hermes_logging", "utils", "mcp_serve"]
+
+[tool.setuptools.data-files]
+# i18n catalogs. locales/ is a bare data directory (no __init__.py), so it is
+# neither a package (packages.find) nor package-data (which attaches to a
+# package). data-files ships it in the wheel; MANIFEST.in `graft locales`
+# ships it in the sdist. Without this, sealed installs (pip wheel, Nix store
+# venv) drop the catalogs and gateway/CLI commands surface raw i18n keys like
+# `gateway.reset.header_default` (#27632, #35374, #23943).
+locales = ["locales/*.yaml"]
+# Shipped MCP catalog (optional-mcps/<name>/manifest.yaml). Same bare-data-dir
+# case as locales: data-files ships it in the wheel, `graft optional-mcps` in
+# MANIFEST.in ships it in the sdist. Without this, `hermes mcp catalog` and the
+# dashboard catalog screen come up empty on packaged installs even though the
+# manifests exist in the repo (hermes_cli/mcp_catalog.py:_catalog_root resolves
+# the packaged dir; list_catalog() returns [] when it's missing).
+#
+# data-files flattens every glob match into its single target dir, so each
+# catalog entry needs its OWN target to preserve the per-entry directory the
+# catalog iterates over (a shared `optional-mcps/*/*` glob would collapse all
+# manifests into one colliding optional-mcps/manifest.yaml). One target per
+# entry; tests/test_packaging_metadata.py enforces an entry per optional-mcps/<name>.
+"optional-mcps/linear" = ["optional-mcps/linear/manifest.yaml"]
+"optional-mcps/n8n" = ["optional-mcps/n8n/manifest.yaml"]
+
+# Skill trees are declared statically here so pyproject.toml is the only
+# build metadata source. setup.py is intentionally absent.
+"optional-skills" = ["optional-skills/DESCRIPTION.md"]
+"optional-skills/autonomous-ai-agents" = ["optional-skills/autonomous-ai-agents/DESCRIPTION.md"]
+"optional-skills/autonomous-ai-agents/antigravity-cli" = ["optional-skills/autonomous-ai-agents/antigravity-cli/SKILL.md"]
+"optional-skills/autonomous-ai-agents/antigravity-cli/references" = ["optional-skills/autonomous-ai-agents/antigravity-cli/references/cli-docs.md"]
+"optional-skills/autonomous-ai-agents/blackbox" = ["optional-skills/autonomous-ai-agents/blackbox/SKILL.md"]
+"optional-skills/autonomous-ai-agents/grok" = ["optional-skills/autonomous-ai-agents/grok/SKILL.md"]
+"optional-skills/autonomous-ai-agents/honcho" = ["optional-skills/autonomous-ai-agents/honcho/SKILL.md"]
+"optional-skills/autonomous-ai-agents/openhands" = ["optional-skills/autonomous-ai-agents/openhands/SKILL.md"]
+"optional-skills/blockchain/evm" = ["optional-skills/blockchain/evm/SKILL.md"]
+"optional-skills/blockchain/evm/scripts" = ["optional-skills/blockchain/evm/scripts/evm_client.py"]
+"optional-skills/blockchain/hyperliquid" = ["optional-skills/blockchain/hyperliquid/SKILL.md"]
+"optional-skills/blockchain/hyperliquid/scripts" = ["optional-skills/blockchain/hyperliquid/scripts/hyperliquid_client.py"]
+"optional-skills/blockchain/solana" = ["optional-skills/blockchain/solana/SKILL.md"]
+"optional-skills/blockchain/solana/scripts" = ["optional-skills/blockchain/solana/scripts/solana_client.py"]
+"optional-skills/communication" = ["optional-skills/communication/DESCRIPTION.md"]
+"optional-skills/communication/one-three-one-rule" = ["optional-skills/communication/one-three-one-rule/SKILL.md"]
+"optional-skills/creative/baoyu-article-illustrator" = ["optional-skills/creative/baoyu-article-illustrator/PORT_NOTES.md", "optional-skills/creative/baoyu-article-illustrator/SKILL.md"]
+"optional-skills/creative/baoyu-article-illustrator/prompts" = ["optional-skills/creative/baoyu-article-illustrator/prompts/system.md"]
+"optional-skills/creative/baoyu-article-illustrator/references" = ["optional-skills/creative/baoyu-article-illustrator/references/prompt-construction.md", "optional-skills/creative/baoyu-article-illustrator/references/style-presets.md", "optional-skills/creative/baoyu-article-illustrator/references/styles.md", "optional-skills/creative/baoyu-article-illustrator/references/usage.md", "optional-skills/creative/baoyu-article-illustrator/references/workflow.md"]
+"optional-skills/creative/baoyu-article-illustrator/references/palettes" = ["optional-skills/creative/baoyu-article-illustrator/references/palettes/macaron.md", "optional-skills/creative/baoyu-article-illustrator/references/palettes/mono-ink.md", "optional-skills/creative/baoyu-article-illustrator/references/palettes/neon.md", "optional-skills/creative/baoyu-article-illustrator/references/palettes/warm.md"]
+"optional-skills/creative/baoyu-article-illustrator/references/styles" = ["optional-skills/creative/baoyu-article-illustrator/references/styles/blueprint.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/chalkboard.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/editorial.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/elegant.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/fantasy-animation.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/flat-doodle.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/flat.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/ink-notes.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/intuition-machine.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/minimal.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/nature.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/notion.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/pixel-art.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/playful.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/retro.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/scientific.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/screen-print.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/sketch-notes.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/sketch.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/vector-illustration.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/vintage.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/warm.md", "optional-skills/creative/baoyu-article-illustrator/references/styles/watercolor.md"]
+"optional-skills/creative/baoyu-comic" = ["optional-skills/creative/baoyu-comic/PORT_NOTES.md", "optional-skills/creative/baoyu-comic/SKILL.md"]
+"optional-skills/creative/baoyu-comic/references" = ["optional-skills/creative/baoyu-comic/references/analysis-framework.md", "optional-skills/creative/baoyu-comic/references/auto-selection.md", "optional-skills/creative/baoyu-comic/references/base-prompt.md", "optional-skills/creative/baoyu-comic/references/character-template.md", "optional-skills/creative/baoyu-comic/references/ohmsha-guide.md", "optional-skills/creative/baoyu-comic/references/partial-workflows.md", "optional-skills/creative/baoyu-comic/references/storyboard-template.md", "optional-skills/creative/baoyu-comic/references/workflow.md"]
+"optional-skills/creative/baoyu-comic/references/art-styles" = ["optional-skills/creative/baoyu-comic/references/art-styles/chalk.md", "optional-skills/creative/baoyu-comic/references/art-styles/ink-brush.md", "optional-skills/creative/baoyu-comic/references/art-styles/ligne-claire.md", "optional-skills/creative/baoyu-comic/references/art-styles/manga.md", "optional-skills/creative/baoyu-comic/references/art-styles/minimalist.md", "optional-skills/creative/baoyu-comic/references/art-styles/realistic.md"]
+"optional-skills/creative/baoyu-comic/references/layouts" = ["optional-skills/creative/baoyu-comic/references/layouts/cinematic.md", "optional-skills/creative/baoyu-comic/references/layouts/dense.md", "optional-skills/creative/baoyu-comic/references/layouts/four-panel.md", "optional-skills/creative/baoyu-comic/references/layouts/mixed.md", "optional-skills/creative/baoyu-comic/references/layouts/splash.md", "optional-skills/creative/baoyu-comic/references/layouts/standard.md", "optional-skills/creative/baoyu-comic/references/layouts/webtoon.md"]
+"optional-skills/creative/baoyu-comic/references/presets" = ["optional-skills/creative/baoyu-comic/references/presets/concept-story.md", "optional-skills/creative/baoyu-comic/references/presets/four-panel.md", "optional-skills/creative/baoyu-comic/references/presets/ohmsha.md", "optional-skills/creative/baoyu-comic/references/presets/shoujo.md", "optional-skills/creative/baoyu-comic/references/presets/wuxia.md"]
+"optional-skills/creative/baoyu-comic/references/tones" = ["optional-skills/creative/baoyu-comic/references/tones/action.md", "optional-skills/creative/baoyu-comic/references/tones/dramatic.md", "optional-skills/creative/baoyu-comic/references/tones/energetic.md", "optional-skills/creative/baoyu-comic/references/tones/neutral.md", "optional-skills/creative/baoyu-comic/references/tones/romantic.md", "optional-skills/creative/baoyu-comic/references/tones/vintage.md", "optional-skills/creative/baoyu-comic/references/tones/warm.md"]
+"optional-skills/creative/blender-mcp" = ["optional-skills/creative/blender-mcp/SKILL.md"]
+"optional-skills/creative/concept-diagrams" = ["optional-skills/creative/concept-diagrams/SKILL.md"]
+"optional-skills/creative/concept-diagrams/examples" = ["optional-skills/creative/concept-diagrams/examples/apartment-floor-plan-conversion.md", "optional-skills/creative/concept-diagrams/examples/automated-password-reset-flow.md", "optional-skills/creative/concept-diagrams/examples/autonomous-llm-research-agent-flow.md", "optional-skills/creative/concept-diagrams/examples/banana-journey-tree-to-smoothie.md", "optional-skills/creative/concept-diagrams/examples/commercial-aircraft-structure.md", "optional-skills/creative/concept-diagrams/examples/cpu-ooo-microarchitecture.md", "optional-skills/creative/concept-diagrams/examples/electricity-grid-flow.md", "optional-skills/creative/concept-diagrams/examples/feature-film-production-pipeline.md", "optional-skills/creative/concept-diagrams/examples/hospital-emergency-department-flow.md", "optional-skills/creative/concept-diagrams/examples/ml-benchmark-grouped-bar-chart.md", "optional-skills/creative/concept-diagrams/examples/place-order-uml-sequence.md", "optional-skills/creative/concept-diagrams/examples/smart-city-infrastructure.md", "optional-skills/creative/concept-diagrams/examples/smartphone-layer-anatomy.md", "optional-skills/creative/concept-diagrams/examples/sn2-reaction-mechanism.md", "optional-skills/creative/concept-diagrams/examples/wind-turbine-structure.md"]
+"optional-skills/creative/concept-diagrams/references" = ["optional-skills/creative/concept-diagrams/references/dashboard-patterns.md", "optional-skills/creative/concept-diagrams/references/infrastructure-patterns.md", "optional-skills/creative/concept-diagrams/references/physical-shape-cookbook.md"]
+"optional-skills/creative/concept-diagrams/templates" = ["optional-skills/creative/concept-diagrams/templates/template.html"]
+"optional-skills/creative/creative-ideation" = ["optional-skills/creative/creative-ideation/SKILL.md"]
+"optional-skills/creative/creative-ideation/references" = ["optional-skills/creative/creative-ideation/references/anti-slop.md", "optional-skills/creative/creative-ideation/references/exercises.md", "optional-skills/creative/creative-ideation/references/full-prompt-library.md", "optional-skills/creative/creative-ideation/references/heuristics.md", "optional-skills/creative/creative-ideation/references/method-catalog.md"]
+"optional-skills/creative/creative-ideation/references/methods" = ["optional-skills/creative/creative-ideation/references/methods/affinity-diagrams.md", "optional-skills/creative/creative-ideation/references/methods/analogy-and-blending.md", "optional-skills/creative/creative-ideation/references/methods/biomimicry.md", "optional-skills/creative/creative-ideation/references/methods/chance-and-remix.md", "optional-skills/creative/creative-ideation/references/methods/compression-progress.md", "optional-skills/creative/creative-ideation/references/methods/creative-discipline.md", "optional-skills/creative/creative-ideation/references/methods/defamiliarization.md", "optional-skills/creative/creative-ideation/references/methods/derive-and-mapping.md", "optional-skills/creative/creative-ideation/references/methods/first-principles.md", "optional-skills/creative/creative-ideation/references/methods/jobs-to-be-done.md", "optional-skills/creative/creative-ideation/references/methods/lateral-provocations.md", "optional-skills/creative/creative-ideation/references/methods/leverage-points.md", "optional-skills/creative/creative-ideation/references/methods/oblique-strategies.md", "optional-skills/creative/creative-ideation/references/methods/oulipo.md", "optional-skills/creative/creative-ideation/references/methods/pataphysics.md", "optional-skills/creative/creative-ideation/references/methods/pattern-languages.md", "optional-skills/creative/creative-ideation/references/methods/polya.md", "optional-skills/creative/creative-ideation/references/methods/premortem-and-inversion.md", "optional-skills/creative/creative-ideation/references/methods/scamper.md", "optional-skills/creative/creative-ideation/references/methods/story-skeletons.md", "optional-skills/creative/creative-ideation/references/methods/triz-principles.md", "optional-skills/creative/creative-ideation/references/methods/volume-generation.md"]
+"optional-skills/creative/hyperframes" = ["optional-skills/creative/hyperframes/SKILL.md"]
+"optional-skills/creative/hyperframes/references" = ["optional-skills/creative/hyperframes/references/cli.md", "optional-skills/creative/hyperframes/references/composition.md", "optional-skills/creative/hyperframes/references/features.md", "optional-skills/creative/hyperframes/references/gsap.md", "optional-skills/creative/hyperframes/references/troubleshooting.md", "optional-skills/creative/hyperframes/references/website-to-video.md"]
+"optional-skills/creative/hyperframes/scripts" = ["optional-skills/creative/hyperframes/scripts/setup.sh"]
+"optional-skills/creative/kanban-video-orchestrator" = ["optional-skills/creative/kanban-video-orchestrator/SKILL.md"]
+"optional-skills/creative/kanban-video-orchestrator/assets" = ["optional-skills/creative/kanban-video-orchestrator/assets/brief.md.tmpl", "optional-skills/creative/kanban-video-orchestrator/assets/setup.sh.tmpl", "optional-skills/creative/kanban-video-orchestrator/assets/soul.md.tmpl"]
+"optional-skills/creative/kanban-video-orchestrator/references" = ["optional-skills/creative/kanban-video-orchestrator/references/examples.md", "optional-skills/creative/kanban-video-orchestrator/references/intake.md", "optional-skills/creative/kanban-video-orchestrator/references/kanban-setup.md", "optional-skills/creative/kanban-video-orchestrator/references/monitoring.md", "optional-skills/creative/kanban-video-orchestrator/references/role-archetypes.md", "optional-skills/creative/kanban-video-orchestrator/references/tool-matrix.md"]
+"optional-skills/creative/kanban-video-orchestrator/scripts" = ["optional-skills/creative/kanban-video-orchestrator/scripts/bootstrap_pipeline.py", "optional-skills/creative/kanban-video-orchestrator/scripts/monitor.py"]
+"optional-skills/creative/meme-generation" = ["optional-skills/creative/meme-generation/EXAMPLES.md", "optional-skills/creative/meme-generation/SKILL.md"]
+"optional-skills/creative/meme-generation/scripts" = ["optional-skills/creative/meme-generation/scripts/.gitignore", "optional-skills/creative/meme-generation/scripts/generate_meme.py", "optional-skills/creative/meme-generation/scripts/templates.json"]
+"optional-skills/creative/pixel-art" = ["optional-skills/creative/pixel-art/ATTRIBUTION.md", "optional-skills/creative/pixel-art/SKILL.md"]
+"optional-skills/creative/pixel-art/references" = ["optional-skills/creative/pixel-art/references/palettes.md"]
+"optional-skills/creative/pixel-art/scripts" = ["optional-skills/creative/pixel-art/scripts/__init__.py", "optional-skills/creative/pixel-art/scripts/palettes.py", "optional-skills/creative/pixel-art/scripts/pixel_art.py", "optional-skills/creative/pixel-art/scripts/pixel_art_video.py"]
+"optional-skills/devops/cli" = ["optional-skills/devops/cli/SKILL.md"]
+"optional-skills/devops/cli/references" = ["optional-skills/devops/cli/references/app-discovery.md", "optional-skills/devops/cli/references/authentication.md", "optional-skills/devops/cli/references/cli-reference.md", "optional-skills/devops/cli/references/running-apps.md"]
+"optional-skills/devops/docker-management" = ["optional-skills/devops/docker-management/SKILL.md"]
+"optional-skills/devops/hermes-s6-container-supervision" = ["optional-skills/devops/hermes-s6-container-supervision/SKILL.md"]
+"optional-skills/devops/pinggy-tunnel" = ["optional-skills/devops/pinggy-tunnel/SKILL.md"]
+"optional-skills/devops/watchers" = ["optional-skills/devops/watchers/SKILL.md"]
+"optional-skills/devops/watchers/scripts" = ["optional-skills/devops/watchers/scripts/_watermark.py", "optional-skills/devops/watchers/scripts/watch_github.py", "optional-skills/devops/watchers/scripts/watch_http_json.py", "optional-skills/devops/watchers/scripts/watch_rss.py"]
+"optional-skills/dogfood" = ["optional-skills/dogfood/DESCRIPTION.md"]
+"optional-skills/dogfood/adversarial-ux-test" = ["optional-skills/dogfood/adversarial-ux-test/SKILL.md"]
+"optional-skills/email/agentmail" = ["optional-skills/email/agentmail/SKILL.md"]
+
+
+
+
+
+
+
+
+
+
+"optional-skills/finance/stocks" = ["optional-skills/finance/stocks/SKILL.md"]
+"optional-skills/finance/stocks/scripts" = ["optional-skills/finance/stocks/scripts/stocks_client.py"]
+"optional-skills/gaming" = ["optional-skills/gaming/DESCRIPTION.md"]
+"optional-skills/gaming/minecraft-modpack-server" = ["optional-skills/gaming/minecraft-modpack-server/SKILL.md"]
+"optional-skills/gaming/pokemon-player" = ["optional-skills/gaming/pokemon-player/SKILL.md"]
+"optional-skills/health" = ["optional-skills/health/DESCRIPTION.md"]
+"optional-skills/health/fitness-nutrition" = ["optional-skills/health/fitness-nutrition/SKILL.md"]
+"optional-skills/health/fitness-nutrition/references" = ["optional-skills/health/fitness-nutrition/references/FORMULAS.md"]
+"optional-skills/health/fitness-nutrition/scripts" = ["optional-skills/health/fitness-nutrition/scripts/body_calc.py", "optional-skills/health/fitness-nutrition/scripts/nutrition_search.py"]
+"optional-skills/health/neuroskill-bci" = ["optional-skills/health/neuroskill-bci/SKILL.md"]
+"optional-skills/health/neuroskill-bci/references" = ["optional-skills/health/neuroskill-bci/references/api.md", "optional-skills/health/neuroskill-bci/references/metrics.md", "optional-skills/health/neuroskill-bci/references/protocols.md"]
+"optional-skills/mcp" = ["optional-skills/mcp/DESCRIPTION.md"]
+"optional-skills/mcp/fastmcp" = ["optional-skills/mcp/fastmcp/SKILL.md"]
+"optional-skills/mcp/fastmcp/references" = ["optional-skills/mcp/fastmcp/references/fastmcp-cli.md"]
+"optional-skills/mcp/fastmcp/scripts" = ["optional-skills/mcp/fastmcp/scripts/scaffold_fastmcp.py"]
+"optional-skills/mcp/fastmcp/templates" = ["optional-skills/mcp/fastmcp/templates/api_wrapper.py", "optional-skills/mcp/fastmcp/templates/database_server.py", "optional-skills/mcp/fastmcp/templates/file_processor.py"]
+"optional-skills/mcp/mcporter" = ["optional-skills/mcp/mcporter/SKILL.md"]
+"optional-skills/migration" = ["optional-skills/migration/DESCRIPTION.md"]
+"optional-skills/migration/openclaw-migration" = ["optional-skills/migration/openclaw-migration/SKILL.md"]
+"optional-skills/migration/openclaw-migration/scripts" = ["optional-skills/migration/openclaw-migration/scripts/openclaw_to_hermes.py"]
+"optional-skills/mlops/accelerate" = ["optional-skills/mlops/accelerate/SKILL.md"]
+"optional-skills/mlops/accelerate/references" = ["optional-skills/mlops/accelerate/references/custom-plugins.md", "optional-skills/mlops/accelerate/references/megatron-integration.md", "optional-skills/mlops/accelerate/references/performance.md"]
+"optional-skills/mlops/chroma" = ["optional-skills/mlops/chroma/SKILL.md"]
+"optional-skills/mlops/chroma/references" = ["optional-skills/mlops/chroma/references/integration.md"]
+"optional-skills/mlops/clip" = ["optional-skills/mlops/clip/SKILL.md"]
+"optional-skills/mlops/clip/references" = ["optional-skills/mlops/clip/references/applications.md"]
+"optional-skills/mlops/faiss" = ["optional-skills/mlops/faiss/SKILL.md"]
+"optional-skills/mlops/faiss/references" = ["optional-skills/mlops/faiss/references/index_types.md"]
+"optional-skills/mlops/flash-attention" = ["optional-skills/mlops/flash-attention/SKILL.md"]
+"optional-skills/mlops/flash-attention/references" = ["optional-skills/mlops/flash-attention/references/benchmarks.md", "optional-skills/mlops/flash-attention/references/transformers-integration.md"]
+"optional-skills/mlops/guidance" = ["optional-skills/mlops/guidance/SKILL.md"]
+"optional-skills/mlops/guidance/references" = ["optional-skills/mlops/guidance/references/backends.md", "optional-skills/mlops/guidance/references/constraints.md", "optional-skills/mlops/guidance/references/examples.md"]
+"optional-skills/mlops/huggingface-tokenizers" = ["optional-skills/mlops/huggingface-tokenizers/SKILL.md"]
+"optional-skills/mlops/huggingface-tokenizers/references" = ["optional-skills/mlops/huggingface-tokenizers/references/algorithms.md", "optional-skills/mlops/huggingface-tokenizers/references/integration.md", "optional-skills/mlops/huggingface-tokenizers/references/pipeline.md", "optional-skills/mlops/huggingface-tokenizers/references/training.md"]
+"optional-skills/mlops/inference/outlines" = ["optional-skills/mlops/inference/outlines/SKILL.md"]
+"optional-skills/mlops/inference/outlines/references" = ["optional-skills/mlops/inference/outlines/references/backends.md", "optional-skills/mlops/inference/outlines/references/examples.md", "optional-skills/mlops/inference/outlines/references/json_generation.md"]
+"optional-skills/mlops/instructor" = ["optional-skills/mlops/instructor/SKILL.md"]
+"optional-skills/mlops/instructor/references" = ["optional-skills/mlops/instructor/references/examples.md", "optional-skills/mlops/instructor/references/providers.md", "optional-skills/mlops/instructor/references/validation.md"]
+"optional-skills/mlops/lambda-labs" = ["optional-skills/mlops/lambda-labs/SKILL.md"]
+"optional-skills/mlops/lambda-labs/references" = ["optional-skills/mlops/lambda-labs/references/advanced-usage.md", "optional-skills/mlops/lambda-labs/references/troubleshooting.md"]
+"optional-skills/mlops/llava" = ["optional-skills/mlops/llava/SKILL.md"]
+"optional-skills/mlops/llava/references" = ["optional-skills/mlops/llava/references/training.md"]
+"optional-skills/mlops/modal" = ["optional-skills/mlops/modal/SKILL.md"]
+"optional-skills/mlops/modal/references" = ["optional-skills/mlops/modal/references/advanced-usage.md", "optional-skills/mlops/modal/references/troubleshooting.md"]
+"optional-skills/mlops/nemo-curator" = ["optional-skills/mlops/nemo-curator/SKILL.md"]
+"optional-skills/mlops/nemo-curator/references" = ["optional-skills/mlops/nemo-curator/references/deduplication.md", "optional-skills/mlops/nemo-curator/references/filtering.md"]
+"optional-skills/mlops/obliteratus" = ["optional-skills/mlops/obliteratus/SKILL.md"]
+"optional-skills/mlops/obliteratus/references" = ["optional-skills/mlops/obliteratus/references/analysis-modules.md", "optional-skills/mlops/obliteratus/references/methods-guide.md"]
+"optional-skills/mlops/obliteratus/templates" = ["optional-skills/mlops/obliteratus/templates/abliteration-config.yaml", "optional-skills/mlops/obliteratus/templates/analysis-study.yaml", "optional-skills/mlops/obliteratus/templates/batch-abliteration.yaml"]
+"optional-skills/mlops/peft" = ["optional-skills/mlops/peft/SKILL.md"]
+"optional-skills/mlops/peft/references" = ["optional-skills/mlops/peft/references/advanced-usage.md", "optional-skills/mlops/peft/references/troubleshooting.md"]
+"optional-skills/mlops/pinecone" = ["optional-skills/mlops/pinecone/SKILL.md"]
+"optional-skills/mlops/pinecone/references" = ["optional-skills/mlops/pinecone/references/deployment.md"]
+"optional-skills/mlops/pytorch-fsdp" = ["optional-skills/mlops/pytorch-fsdp/SKILL.md"]
+"optional-skills/mlops/pytorch-fsdp/references" = ["optional-skills/mlops/pytorch-fsdp/references/index.md", "optional-skills/mlops/pytorch-fsdp/references/other.md"]
+"optional-skills/mlops/pytorch-lightning" = ["optional-skills/mlops/pytorch-lightning/SKILL.md"]
+"optional-skills/mlops/pytorch-lightning/references" = ["optional-skills/mlops/pytorch-lightning/references/callbacks.md", "optional-skills/mlops/pytorch-lightning/references/distributed.md", "optional-skills/mlops/pytorch-lightning/references/hyperparameter-tuning.md"]
+"optional-skills/mlops/qdrant" = ["optional-skills/mlops/qdrant/SKILL.md"]
+"optional-skills/mlops/qdrant/references" = ["optional-skills/mlops/qdrant/references/advanced-usage.md", "optional-skills/mlops/qdrant/references/troubleshooting.md"]
+"optional-skills/mlops/research" = ["optional-skills/mlops/research/DESCRIPTION.md"]
+"optional-skills/mlops/research/dspy" = ["optional-skills/mlops/research/dspy/SKILL.md"]
+"optional-skills/mlops/research/dspy/references" = ["optional-skills/mlops/research/dspy/references/examples.md", "optional-skills/mlops/research/dspy/references/modules.md", "optional-skills/mlops/research/dspy/references/optimizers.md"]
+"optional-skills/mlops/saelens" = ["optional-skills/mlops/saelens/SKILL.md"]
+"optional-skills/mlops/saelens/references" = ["optional-skills/mlops/saelens/references/README.md", "optional-skills/mlops/saelens/references/api.md", "optional-skills/mlops/saelens/references/tutorials.md"]
+"optional-skills/mlops/simpo" = ["optional-skills/mlops/simpo/SKILL.md"]
+"optional-skills/mlops/simpo/references" = ["optional-skills/mlops/simpo/references/datasets.md", "optional-skills/mlops/simpo/references/hyperparameters.md", "optional-skills/mlops/simpo/references/loss-functions.md"]
+"optional-skills/mlops/slime" = ["optional-skills/mlops/slime/SKILL.md"]
+"optional-skills/mlops/slime/references" = ["optional-skills/mlops/slime/references/api-reference.md", "optional-skills/mlops/slime/references/troubleshooting.md"]
+"optional-skills/mlops/stable-diffusion" = ["optional-skills/mlops/stable-diffusion/SKILL.md"]
+"optional-skills/mlops/stable-diffusion/references" = ["optional-skills/mlops/stable-diffusion/references/advanced-usage.md", "optional-skills/mlops/stable-diffusion/references/troubleshooting.md"]
+"optional-skills/mlops/tensorrt-llm" = ["optional-skills/mlops/tensorrt-llm/SKILL.md"]
+"optional-skills/mlops/tensorrt-llm/references" = ["optional-skills/mlops/tensorrt-llm/references/multi-gpu.md", "optional-skills/mlops/tensorrt-llm/references/optimization.md", "optional-skills/mlops/tensorrt-llm/references/serving.md"]
+"optional-skills/mlops/torchtitan" = ["optional-skills/mlops/torchtitan/SKILL.md"]
+"optional-skills/mlops/torchtitan/references" = ["optional-skills/mlops/torchtitan/references/checkpoint.md", "optional-skills/mlops/torchtitan/references/custom-models.md", "optional-skills/mlops/torchtitan/references/float8.md", "optional-skills/mlops/torchtitan/references/fsdp.md"]
+"optional-skills/mlops/training/axolotl" = ["optional-skills/mlops/training/axolotl/SKILL.md"]
+"optional-skills/mlops/training/axolotl/references" = ["optional-skills/mlops/training/axolotl/references/api.md", "optional-skills/mlops/training/axolotl/references/dataset-formats.md", "optional-skills/mlops/training/axolotl/references/index.md", "optional-skills/mlops/training/axolotl/references/other.md"]
+"optional-skills/mlops/training/trl-fine-tuning" = ["optional-skills/mlops/training/trl-fine-tuning/SKILL.md"]
+"optional-skills/mlops/training/trl-fine-tuning/references" = ["optional-skills/mlops/training/trl-fine-tuning/references/dpo-variants.md", "optional-skills/mlops/training/trl-fine-tuning/references/grpo-training.md", "optional-skills/mlops/training/trl-fine-tuning/references/online-rl.md", "optional-skills/mlops/training/trl-fine-tuning/references/reward-modeling.md", "optional-skills/mlops/training/trl-fine-tuning/references/sft-training.md"]
+"optional-skills/mlops/training/trl-fine-tuning/templates" = ["optional-skills/mlops/training/trl-fine-tuning/templates/basic_grpo_training.py"]
+"optional-skills/mlops/training/unsloth" = ["optional-skills/mlops/training/unsloth/SKILL.md"]
+"optional-skills/mlops/training/unsloth/references" = ["optional-skills/mlops/training/unsloth/references/index.md", "optional-skills/mlops/training/unsloth/references/llms-full.md", "optional-skills/mlops/training/unsloth/references/llms-txt.md", "optional-skills/mlops/training/unsloth/references/llms.md"]
+"optional-skills/mlops/whisper" = ["optional-skills/mlops/whisper/SKILL.md"]
+"optional-skills/mlops/whisper/references" = ["optional-skills/mlops/whisper/references/languages.md"]
+"optional-skills/payments/mpp-agent" = ["optional-skills/payments/mpp-agent/SKILL.md"]
+"optional-skills/payments/stripe-link-cli" = ["optional-skills/payments/stripe-link-cli/SKILL.md"]
+"optional-skills/payments/stripe-projects" = ["optional-skills/payments/stripe-projects/SKILL.md"]
+"optional-skills/productivity/canvas" = ["optional-skills/productivity/canvas/SKILL.md"]
+"optional-skills/productivity/canvas/scripts" = ["optional-skills/productivity/canvas/scripts/canvas_api.py"]
+"optional-skills/productivity/here-now" = ["optional-skills/productivity/here-now/SKILL.md"]
+"optional-skills/productivity/here-now/scripts" = ["optional-skills/productivity/here-now/scripts/drive.sh", "optional-skills/productivity/here-now/scripts/publish.sh"]
+"optional-skills/productivity/memento-flashcards" = ["optional-skills/productivity/memento-flashcards/SKILL.md"]
+"optional-skills/productivity/memento-flashcards/scripts" = ["optional-skills/productivity/memento-flashcards/scripts/memento_cards.py", "optional-skills/productivity/memento-flashcards/scripts/youtube_quiz.py"]
+"optional-skills/productivity/shop" = ["optional-skills/productivity/shop/SKILL.md"]
+"optional-skills/productivity/shop/references" = ["optional-skills/productivity/shop/references/catalog-mcp.md", "optional-skills/productivity/shop/references/direct-api.md", "optional-skills/productivity/shop/references/legal.md", "optional-skills/productivity/shop/references/safety.md"]
+"optional-skills/productivity/shopify" = ["optional-skills/productivity/shopify/SKILL.md"]
+"optional-skills/productivity/siyuan" = ["optional-skills/productivity/siyuan/SKILL.md"]
+"optional-skills/productivity/telephony" = ["optional-skills/productivity/telephony/SKILL.md"]
+"optional-skills/productivity/telephony/scripts" = ["optional-skills/productivity/telephony/scripts/telephony.py"]
+"optional-skills/research/bioinformatics" = ["optional-skills/research/bioinformatics/SKILL.md"]
+"optional-skills/research/darwinian-evolver" = ["optional-skills/research/darwinian-evolver/SKILL.md"]
+"optional-skills/research/darwinian-evolver/scripts" = ["optional-skills/research/darwinian-evolver/scripts/parrot_openrouter.py", "optional-skills/research/darwinian-evolver/scripts/show_snapshot.py"]
+"optional-skills/research/darwinian-evolver/templates" = ["optional-skills/research/darwinian-evolver/templates/custom_problem_template.py"]
+"optional-skills/research/domain-intel" = ["optional-skills/research/domain-intel/SKILL.md"]
+"optional-skills/research/domain-intel/scripts" = ["optional-skills/research/domain-intel/scripts/domain_intel.py"]
+"optional-skills/research/drug-discovery" = ["optional-skills/research/drug-discovery/SKILL.md"]
+"optional-skills/research/drug-discovery/references" = ["optional-skills/research/drug-discovery/references/ADMET_REFERENCE.md"]
+"optional-skills/research/drug-discovery/scripts" = ["optional-skills/research/drug-discovery/scripts/chembl_target.py", "optional-skills/research/drug-discovery/scripts/ro5_screen.py"]
+"optional-skills/research/duckduckgo-search" = ["optional-skills/research/duckduckgo-search/SKILL.md"]
+"optional-skills/research/duckduckgo-search/scripts" = ["optional-skills/research/duckduckgo-search/scripts/duckduckgo.sh"]
+"optional-skills/research/gitnexus-explorer" = ["optional-skills/research/gitnexus-explorer/SKILL.md"]
+"optional-skills/research/gitnexus-explorer/scripts" = ["optional-skills/research/gitnexus-explorer/scripts/proxy.mjs"]
+"optional-skills/research/osint-investigation" = ["optional-skills/research/osint-investigation/SKILL.md"]
+"optional-skills/research/osint-investigation/references/sources" = ["optional-skills/research/osint-investigation/references/sources/courtlistener.md", "optional-skills/research/osint-investigation/references/sources/gdelt.md", "optional-skills/research/osint-investigation/references/sources/icij-offshore.md", "optional-skills/research/osint-investigation/references/sources/nyc-acris.md", "optional-skills/research/osint-investigation/references/sources/ofac-sdn.md", "optional-skills/research/osint-investigation/references/sources/opencorporates.md", "optional-skills/research/osint-investigation/references/sources/sec-edgar.md", "optional-skills/research/osint-investigation/references/sources/senate-ld.md", "optional-skills/research/osint-investigation/references/sources/usaspending.md", "optional-skills/research/osint-investigation/references/sources/wayback.md", "optional-skills/research/osint-investigation/references/sources/wikipedia.md"]
+"optional-skills/research/osint-investigation/scripts" = ["optional-skills/research/osint-investigation/scripts/_http.py", "optional-skills/research/osint-investigation/scripts/_normalize.py", "optional-skills/research/osint-investigation/scripts/build_findings.py", "optional-skills/research/osint-investigation/scripts/entity_resolution.py", "optional-skills/research/osint-investigation/scripts/fetch_courtlistener.py", "optional-skills/research/osint-investigation/scripts/fetch_gdelt.py", "optional-skills/research/osint-investigation/scripts/fetch_icij_offshore.py", "optional-skills/research/osint-investigation/scripts/fetch_nyc_acris.py", "optional-skills/research/osint-investigation/scripts/fetch_ofac_sdn.py", "optional-skills/research/osint-investigation/scripts/fetch_opencorporates.py", "optional-skills/research/osint-investigation/scripts/fetch_sec_edgar.py", "optional-skills/research/osint-investigation/scripts/fetch_senate_ld.py", "optional-skills/research/osint-investigation/scripts/fetch_usaspending.py", "optional-skills/research/osint-investigation/scripts/fetch_wayback.py", "optional-skills/research/osint-investigation/scripts/fetch_wikipedia.py", "optional-skills/research/osint-investigation/scripts/timing_analysis.py"]
+"optional-skills/research/osint-investigation/templates" = ["optional-skills/research/osint-investigation/templates/source-template.md"]
+"optional-skills/research/parallel-cli" = ["optional-skills/research/parallel-cli/SKILL.md"]
+"optional-skills/research/qmd" = ["optional-skills/research/qmd/SKILL.md"]
+"optional-skills/research/scrapling" = ["optional-skills/research/scrapling/SKILL.md"]
+"optional-skills/research/searxng-search" = ["optional-skills/research/searxng-search/SKILL.md"]
+"optional-skills/research/searxng-search/scripts" = ["optional-skills/research/searxng-search/scripts/searxng.sh"]
+"optional-skills/security" = ["optional-skills/security/DESCRIPTION.md"]
+"optional-skills/security/1password" = ["optional-skills/security/1password/SKILL.md"]
+"optional-skills/security/1password/references" = ["optional-skills/security/1password/references/cli-examples.md", "optional-skills/security/1password/references/get-started.md"]
+"optional-skills/security/godmode" = ["optional-skills/security/godmode/SKILL.md"]
+"optional-skills/security/godmode/references" = ["optional-skills/security/godmode/references/jailbreak-templates.md", "optional-skills/security/godmode/references/refusal-detection.md"]
+"optional-skills/security/godmode/scripts" = ["optional-skills/security/godmode/scripts/auto_jailbreak.py", "optional-skills/security/godmode/scripts/godmode_race.py", "optional-skills/security/godmode/scripts/load_godmode.py", "optional-skills/security/godmode/scripts/parseltongue.py"]
+"optional-skills/security/godmode/templates" = ["optional-skills/security/godmode/templates/prefill-subtle.json", "optional-skills/security/godmode/templates/prefill.json"]
+"optional-skills/security/oss-forensics" = ["optional-skills/security/oss-forensics/SKILL.md"]
+"optional-skills/security/oss-forensics/references" = ["optional-skills/security/oss-forensics/references/evidence-types.md", "optional-skills/security/oss-forensics/references/github-archive-guide.md", "optional-skills/security/oss-forensics/references/investigation-templates.md", "optional-skills/security/oss-forensics/references/recovery-techniques.md"]
+"optional-skills/security/oss-forensics/scripts" = ["optional-skills/security/oss-forensics/scripts/evidence-store.py"]
+"optional-skills/security/oss-forensics/templates" = ["optional-skills/security/oss-forensics/templates/forensic-report.md", "optional-skills/security/oss-forensics/templates/malicious-package-report.md"]
+"optional-skills/security/sherlock" = ["optional-skills/security/sherlock/SKILL.md"]
+"optional-skills/security/unbroker" = ["optional-skills/security/unbroker/README.md", "optional-skills/security/unbroker/SKILL.md"]
+"optional-skills/security/unbroker/assets" = ["optional-skills/security/unbroker/assets/unbroker.png"]
+"optional-skills/security/unbroker/references" = ["optional-skills/security/unbroker/references/methods.md", "optional-skills/security/unbroker/references/site-playbooks.md", "optional-skills/security/unbroker/references/state-machine.md"]
+"optional-skills/security/unbroker/references/brokers" = ["optional-skills/security/unbroker/references/brokers/addresses.json", "optional-skills/security/unbroker/references/brokers/advancedbackgroundchecks.json", "optional-skills/security/unbroker/references/brokers/beenverified.json", "optional-skills/security/unbroker/references/brokers/clustal.json", "optional-skills/security/unbroker/references/brokers/clustrmaps.json", "optional-skills/security/unbroker/references/brokers/cyberbackgroundchecks.json", "optional-skills/security/unbroker/references/brokers/familytreenow.json", "optional-skills/security/unbroker/references/brokers/fastpeoplesearch.json", "optional-skills/security/unbroker/references/brokers/intelius.json", "optional-skills/security/unbroker/references/brokers/mylife.json", "optional-skills/security/unbroker/references/brokers/nuwber.json", "optional-skills/security/unbroker/references/brokers/peekyou.json", "optional-skills/security/unbroker/references/brokers/peoplefinders.json", "optional-skills/security/unbroker/references/brokers/radaris.json", "optional-skills/security/unbroker/references/brokers/rehold.json", "optional-skills/security/unbroker/references/brokers/searchpeoplefree.json", "optional-skills/security/unbroker/references/brokers/socialcatfish.json", "optional-skills/security/unbroker/references/brokers/spokeo.json", "optional-skills/security/unbroker/references/brokers/thatsthem.json", "optional-skills/security/unbroker/references/brokers/truepeoplesearch.json", "optional-skills/security/unbroker/references/brokers/usphonebook.json", "optional-skills/security/unbroker/references/brokers/whitepages.json"]
+"optional-skills/security/unbroker/references/legal" = ["optional-skills/security/unbroker/references/legal/ccpa.md", "optional-skills/security/unbroker/references/legal/drop.md", "optional-skills/security/unbroker/references/legal/gdpr.md"]
+"optional-skills/security/unbroker/scripts" = ["optional-skills/security/unbroker/scripts/autopilot.py", "optional-skills/security/unbroker/scripts/badbool.py", "optional-skills/security/unbroker/scripts/brokers.py", "optional-skills/security/unbroker/scripts/cdp.py", "optional-skills/security/unbroker/scripts/config.py", "optional-skills/security/unbroker/scripts/crypto.py", "optional-skills/security/unbroker/scripts/dossier.py", "optional-skills/security/unbroker/scripts/email_modes.py", "optional-skills/security/unbroker/scripts/emailer.py", "optional-skills/security/unbroker/scripts/ledger.py", "optional-skills/security/unbroker/scripts/legal.py", "optional-skills/security/unbroker/scripts/paths.py", "optional-skills/security/unbroker/scripts/pdd.py", "optional-skills/security/unbroker/scripts/registry.py", "optional-skills/security/unbroker/scripts/report.py", "optional-skills/security/unbroker/scripts/scan.py", "optional-skills/security/unbroker/scripts/storage.py", "optional-skills/security/unbroker/scripts/tiers.py", "optional-skills/security/unbroker/scripts/vectors.py"]
+"optional-skills/security/unbroker/templates/consent" = ["optional-skills/security/unbroker/templates/consent/authorization.md"]
+"optional-skills/security/unbroker/templates/emails" = ["optional-skills/security/unbroker/templates/emails/ccpa-authorized-agent.txt", "optional-skills/security/unbroker/templates/emails/ccpa-deletion.txt", "optional-skills/security/unbroker/templates/emails/ccpa-indirect-deletion.txt", "optional-skills/security/unbroker/templates/emails/gdpr-erasure.txt", "optional-skills/security/unbroker/templates/emails/generic-optout.txt"]
+"optional-skills/security/web-pentest" = ["optional-skills/security/web-pentest/SKILL.md"]
+"optional-skills/security/web-pentest/references" = ["optional-skills/security/web-pentest/references/bypass-techniques.md", "optional-skills/security/web-pentest/references/exploitation-techniques.md", "optional-skills/security/web-pentest/references/scope-enforcement.md", "optional-skills/security/web-pentest/references/vuln-taxonomy.md"]
+"optional-skills/security/web-pentest/scripts" = ["optional-skills/security/web-pentest/scripts/recon-scan.sh"]
+"optional-skills/security/web-pentest/templates" = ["optional-skills/security/web-pentest/templates/authorization.md", "optional-skills/security/web-pentest/templates/exploitation-queue.json", "optional-skills/security/web-pentest/templates/pentest-report.md"]
+"optional-skills/software-development/code-wiki" = ["optional-skills/software-development/code-wiki/SKILL.md"]
+"optional-skills/software-development/code-wiki/templates" = ["optional-skills/software-development/code-wiki/templates/README.md", "optional-skills/software-development/code-wiki/templates/architecture.md", "optional-skills/software-development/code-wiki/templates/getting-started.md", "optional-skills/software-development/code-wiki/templates/module.md"]
+"optional-skills/software-development/rest-graphql-debug" = ["optional-skills/software-development/rest-graphql-debug/SKILL.md"]
+"optional-skills/software-development/subagent-driven-development" = ["optional-skills/software-development/subagent-driven-development/SKILL.md"]
+"optional-skills/software-development/subagent-driven-development/references" = ["optional-skills/software-development/subagent-driven-development/references/context-budget-discipline.md", "optional-skills/software-development/subagent-driven-development/references/gates-taxonomy.md"]
+"optional-skills/web-development" = ["optional-skills/web-development/DESCRIPTION.md"]
+"optional-skills/web-development/cloudflare-temporary-deploy" = ["optional-skills/web-development/cloudflare-temporary-deploy/SKILL.md"]
+"optional-skills/web-development/cloudflare-temporary-deploy/scripts" = ["optional-skills/web-development/cloudflare-temporary-deploy/scripts/parse_deploy_output.py"]
+"optional-skills/web-development/page-agent" = ["optional-skills/web-development/page-agent/SKILL.md"]
+"skills/apple" = ["skills/apple/DESCRIPTION.md"]
+"skills/apple/apple-notes" = ["skills/apple/apple-notes/SKILL.md"]
+"skills/apple/apple-reminders" = ["skills/apple/apple-reminders/SKILL.md"]
+"skills/apple/findmy" = ["skills/apple/findmy/SKILL.md"]
+"skills/apple/imessage" = ["skills/apple/imessage/SKILL.md"]
+"skills/autonomous-ai-agents" = ["skills/autonomous-ai-agents/DESCRIPTION.md"]
+"skills/autonomous-ai-agents/claude-code" = ["skills/autonomous-ai-agents/claude-code/SKILL.md"]
+"skills/autonomous-ai-agents/codex" = ["skills/autonomous-ai-agents/codex/SKILL.md"]
+"skills/autonomous-ai-agents/hermes-agent" = ["skills/autonomous-ai-agents/hermes-agent/SKILL.md"]
+"skills/autonomous-ai-agents/hermes-agent/references" = ["skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md", "skills/autonomous-ai-agents/hermes-agent/references/webhooks.md"]
+"skills/autonomous-ai-agents/opencode" = ["skills/autonomous-ai-agents/opencode/SKILL.md"]
+"skills/computer-use" = ["skills/computer-use/SKILL.md"]
+"skills/creative" = ["skills/creative/DESCRIPTION.md"]
+"skills/creative/architecture-diagram" = ["skills/creative/architecture-diagram/SKILL.md"]
+"skills/creative/architecture-diagram/templates" = ["skills/creative/architecture-diagram/templates/template.html"]
+"skills/creative/ascii-art" = ["skills/creative/ascii-art/SKILL.md"]
+"skills/creative/ascii-video" = ["skills/creative/ascii-video/README.md", "skills/creative/ascii-video/SKILL.md"]
+"skills/creative/ascii-video/references" = ["skills/creative/ascii-video/references/architecture.md", "skills/creative/ascii-video/references/composition.md", "skills/creative/ascii-video/references/effects.md", "skills/creative/ascii-video/references/inputs.md", "skills/creative/ascii-video/references/optimization.md", "skills/creative/ascii-video/references/scenes.md", "skills/creative/ascii-video/references/shaders.md", "skills/creative/ascii-video/references/troubleshooting.md"]
+"skills/creative/baoyu-infographic" = ["skills/creative/baoyu-infographic/PORT_NOTES.md", "skills/creative/baoyu-infographic/SKILL.md"]
+"skills/creative/baoyu-infographic/references" = ["skills/creative/baoyu-infographic/references/analysis-framework.md", "skills/creative/baoyu-infographic/references/base-prompt.md", "skills/creative/baoyu-infographic/references/structured-content-template.md"]
+"skills/creative/baoyu-infographic/references/layouts" = ["skills/creative/baoyu-infographic/references/layouts/bento-grid.md", "skills/creative/baoyu-infographic/references/layouts/binary-comparison.md", "skills/creative/baoyu-infographic/references/layouts/bridge.md", "skills/creative/baoyu-infographic/references/layouts/circular-flow.md", "skills/creative/baoyu-infographic/references/layouts/comic-strip.md", "skills/creative/baoyu-infographic/references/layouts/comparison-matrix.md", "skills/creative/baoyu-infographic/references/layouts/dashboard.md", "skills/creative/baoyu-infographic/references/layouts/dense-modules.md", "skills/creative/baoyu-infographic/references/layouts/funnel.md", "skills/creative/baoyu-infographic/references/layouts/hierarchical-layers.md", "skills/creative/baoyu-infographic/references/layouts/hub-spoke.md", "skills/creative/baoyu-infographic/references/layouts/iceberg.md", "skills/creative/baoyu-infographic/references/layouts/isometric-map.md", "skills/creative/baoyu-infographic/references/layouts/jigsaw.md", "skills/creative/baoyu-infographic/references/layouts/linear-progression.md", "skills/creative/baoyu-infographic/references/layouts/periodic-table.md", "skills/creative/baoyu-infographic/references/layouts/story-mountain.md", "skills/creative/baoyu-infographic/references/layouts/structural-breakdown.md", "skills/creative/baoyu-infographic/references/layouts/tree-branching.md", "skills/creative/baoyu-infographic/references/layouts/venn-diagram.md", "skills/creative/baoyu-infographic/references/layouts/winding-roadmap.md"]
+"skills/creative/baoyu-infographic/references/styles" = ["skills/creative/baoyu-infographic/references/styles/aged-academia.md", "skills/creative/baoyu-infographic/references/styles/bold-graphic.md", "skills/creative/baoyu-infographic/references/styles/chalkboard.md", "skills/creative/baoyu-infographic/references/styles/claymation.md", "skills/creative/baoyu-infographic/references/styles/corporate-memphis.md", "skills/creative/baoyu-infographic/references/styles/craft-handmade.md", "skills/creative/baoyu-infographic/references/styles/cyberpunk-neon.md", "skills/creative/baoyu-infographic/references/styles/hand-drawn-edu.md", "skills/creative/baoyu-infographic/references/styles/ikea-manual.md", "skills/creative/baoyu-infographic/references/styles/kawaii.md", "skills/creative/baoyu-infographic/references/styles/knolling.md", "skills/creative/baoyu-infographic/references/styles/lego-brick.md", "skills/creative/baoyu-infographic/references/styles/morandi-journal.md", "skills/creative/baoyu-infographic/references/styles/origami.md", "skills/creative/baoyu-infographic/references/styles/pixel-art.md", "skills/creative/baoyu-infographic/references/styles/pop-laboratory.md", "skills/creative/baoyu-infographic/references/styles/retro-pop-grid.md", "skills/creative/baoyu-infographic/references/styles/storybook-watercolor.md", "skills/creative/baoyu-infographic/references/styles/subway-map.md", "skills/creative/baoyu-infographic/references/styles/technical-schematic.md", "skills/creative/baoyu-infographic/references/styles/ui-wireframe.md"]
+"skills/creative/claude-design" = ["skills/creative/claude-design/SKILL.md"]
+"skills/creative/comfyui" = ["skills/creative/comfyui/SKILL.md"]
+"skills/creative/comfyui/references" = ["skills/creative/comfyui/references/official-cli.md", "skills/creative/comfyui/references/rest-api.md", "skills/creative/comfyui/references/template-integrity.md", "skills/creative/comfyui/references/workflow-format.md"]
+"skills/creative/comfyui/scripts" = ["skills/creative/comfyui/scripts/_common.py", "skills/creative/comfyui/scripts/auto_fix_deps.py", "skills/creative/comfyui/scripts/check_deps.py", "skills/creative/comfyui/scripts/comfyui_setup.sh", "skills/creative/comfyui/scripts/extract_schema.py", "skills/creative/comfyui/scripts/fetch_logs.py", "skills/creative/comfyui/scripts/hardware_check.py", "skills/creative/comfyui/scripts/health_check.py", "skills/creative/comfyui/scripts/run_batch.py", "skills/creative/comfyui/scripts/run_workflow.py", "skills/creative/comfyui/scripts/ws_monitor.py"]
+"skills/creative/comfyui/tests" = ["skills/creative/comfyui/tests/README.md", "skills/creative/comfyui/tests/conftest.py", "skills/creative/comfyui/tests/pytest.ini", "skills/creative/comfyui/tests/test_check_deps.py", "skills/creative/comfyui/tests/test_cloud_integration.py", "skills/creative/comfyui/tests/test_common.py", "skills/creative/comfyui/tests/test_extract_schema.py", "skills/creative/comfyui/tests/test_run_workflow.py"]
+"skills/creative/comfyui/workflows" = ["skills/creative/comfyui/workflows/README.md", "skills/creative/comfyui/workflows/animatediff_video.json", "skills/creative/comfyui/workflows/flux_dev_txt2img.json", "skills/creative/comfyui/workflows/sd15_txt2img.json", "skills/creative/comfyui/workflows/sdxl_img2img.json", "skills/creative/comfyui/workflows/sdxl_inpaint.json", "skills/creative/comfyui/workflows/sdxl_txt2img.json", "skills/creative/comfyui/workflows/upscale_4x.json", "skills/creative/comfyui/workflows/wan_video_t2v.json"]
+"skills/creative/design-md" = ["skills/creative/design-md/SKILL.md"]
+"skills/creative/design-md/templates" = ["skills/creative/design-md/templates/starter.md"]
+"skills/creative/excalidraw" = ["skills/creative/excalidraw/SKILL.md"]
+"skills/creative/excalidraw/references" = ["skills/creative/excalidraw/references/colors.md", "skills/creative/excalidraw/references/dark-mode.md", "skills/creative/excalidraw/references/examples.md"]
+"skills/creative/excalidraw/scripts" = ["skills/creative/excalidraw/scripts/upload.py"]
+"skills/creative/humanizer" = ["skills/creative/humanizer/LICENSE", "skills/creative/humanizer/SKILL.md"]
+"skills/creative/manim-video" = ["skills/creative/manim-video/README.md", "skills/creative/manim-video/SKILL.md"]
+"skills/creative/manim-video/references" = ["skills/creative/manim-video/references/animation-design-thinking.md", "skills/creative/manim-video/references/animations.md", "skills/creative/manim-video/references/camera-and-3d.md", "skills/creative/manim-video/references/decorations.md", "skills/creative/manim-video/references/equations.md", "skills/creative/manim-video/references/graphs-and-data.md", "skills/creative/manim-video/references/mobjects.md", "skills/creative/manim-video/references/paper-explainer.md", "skills/creative/manim-video/references/production-quality.md", "skills/creative/manim-video/references/rendering.md", "skills/creative/manim-video/references/scene-planning.md", "skills/creative/manim-video/references/troubleshooting.md", "skills/creative/manim-video/references/updaters-and-trackers.md", "skills/creative/manim-video/references/visual-design.md"]
+"skills/creative/manim-video/scripts" = ["skills/creative/manim-video/scripts/setup.sh"]
+"skills/creative/p5js" = ["skills/creative/p5js/README.md", "skills/creative/p5js/SKILL.md"]
+"skills/creative/p5js/references" = ["skills/creative/p5js/references/animation.md", "skills/creative/p5js/references/color-systems.md", "skills/creative/p5js/references/core-api.md", "skills/creative/p5js/references/export-pipeline.md", "skills/creative/p5js/references/interaction.md", "skills/creative/p5js/references/shapes-and-geometry.md", "skills/creative/p5js/references/troubleshooting.md", "skills/creative/p5js/references/typography.md", "skills/creative/p5js/references/visual-effects.md", "skills/creative/p5js/references/webgl-and-3d.md"]
+"skills/creative/p5js/scripts" = ["skills/creative/p5js/scripts/export-frames.js", "skills/creative/p5js/scripts/render.sh", "skills/creative/p5js/scripts/serve.sh", "skills/creative/p5js/scripts/setup.sh"]
+"skills/creative/p5js/templates" = ["skills/creative/p5js/templates/viewer.html"]
+"skills/creative/popular-web-designs" = ["skills/creative/popular-web-designs/SKILL.md"]
+"skills/creative/popular-web-designs/templates" = ["skills/creative/popular-web-designs/templates/airbnb.md", "skills/creative/popular-web-designs/templates/airtable.md", "skills/creative/popular-web-designs/templates/apple.md", "skills/creative/popular-web-designs/templates/bmw.md", "skills/creative/popular-web-designs/templates/cal.md", "skills/creative/popular-web-designs/templates/claude.md", "skills/creative/popular-web-designs/templates/clay.md", "skills/creative/popular-web-designs/templates/clickhouse.md", "skills/creative/popular-web-designs/templates/cohere.md", "skills/creative/popular-web-designs/templates/coinbase.md", "skills/creative/popular-web-designs/templates/composio.md", "skills/creative/popular-web-designs/templates/cursor.md", "skills/creative/popular-web-designs/templates/elevenlabs.md", "skills/creative/popular-web-designs/templates/expo.md", "skills/creative/popular-web-designs/templates/figma.md", "skills/creative/popular-web-designs/templates/framer.md", "skills/creative/popular-web-designs/templates/hashicorp.md", "skills/creative/popular-web-designs/templates/ibm.md", "skills/creative/popular-web-designs/templates/intercom.md", "skills/creative/popular-web-designs/templates/kraken.md", "skills/creative/popular-web-designs/templates/linear.app.md", "skills/creative/popular-web-designs/templates/lovable.md", "skills/creative/popular-web-designs/templates/minimax.md", "skills/creative/popular-web-designs/templates/mintlify.md", "skills/creative/popular-web-designs/templates/miro.md", "skills/creative/popular-web-designs/templates/mistral.ai.md", "skills/creative/popular-web-designs/templates/mongodb.md", "skills/creative/popular-web-designs/templates/notion.md", "skills/creative/popular-web-designs/templates/nvidia.md", "skills/creative/popular-web-designs/templates/ollama.md", "skills/creative/popular-web-designs/templates/opencode.ai.md", "skills/creative/popular-web-designs/templates/pinterest.md", "skills/creative/popular-web-designs/templates/posthog.md", "skills/creative/popular-web-designs/templates/raycast.md", "skills/creative/popular-web-designs/templates/replicate.md", "skills/creative/popular-web-designs/templates/resend.md", "skills/creative/popular-web-designs/templates/revolut.md", "skills/creative/popular-web-designs/templates/runwayml.md", "skills/creative/popular-web-designs/templates/sanity.md", "skills/creative/popular-web-designs/templates/sentry.md", "skills/creative/popular-web-designs/templates/spacex.md", "skills/creative/popular-web-designs/templates/spotify.md", "skills/creative/popular-web-designs/templates/stripe.md", "skills/creative/popular-web-designs/templates/supabase.md", "skills/creative/popular-web-designs/templates/superhuman.md", "skills/creative/popular-web-designs/templates/together.ai.md", "skills/creative/popular-web-designs/templates/uber.md", "skills/creative/popular-web-designs/templates/vercel.md", "skills/creative/popular-web-designs/templates/voltagent.md", "skills/creative/popular-web-designs/templates/warp.md", "skills/creative/popular-web-designs/templates/webflow.md", "skills/creative/popular-web-designs/templates/wise.md", "skills/creative/popular-web-designs/templates/x.ai.md", "skills/creative/popular-web-designs/templates/zapier.md"]
+"skills/creative/pretext" = ["skills/creative/pretext/SKILL.md"]
+"skills/creative/pretext/references" = ["skills/creative/pretext/references/patterns.md"]
+"skills/creative/pretext/templates" = ["skills/creative/pretext/templates/donut-orbit.html", "skills/creative/pretext/templates/hello-orb-flow.html"]
+"skills/creative/sketch" = ["skills/creative/sketch/SKILL.md"]
+"skills/creative/songwriting-and-ai-music" = ["skills/creative/songwriting-and-ai-music/SKILL.md"]
+"skills/creative/touchdesigner-mcp" = ["skills/creative/touchdesigner-mcp/SKILL.md"]
+"skills/creative/touchdesigner-mcp/references" = ["skills/creative/touchdesigner-mcp/references/3d-scene.md", "skills/creative/touchdesigner-mcp/references/animation.md", "skills/creative/touchdesigner-mcp/references/audio-reactive.md", "skills/creative/touchdesigner-mcp/references/dat-scripting.md", "skills/creative/touchdesigner-mcp/references/external-data.md", "skills/creative/touchdesigner-mcp/references/geometry-comp.md", "skills/creative/touchdesigner-mcp/references/glsl.md", "skills/creative/touchdesigner-mcp/references/layout-compositor.md", "skills/creative/touchdesigner-mcp/references/mcp-tools.md", "skills/creative/touchdesigner-mcp/references/midi-osc.md", "skills/creative/touchdesigner-mcp/references/network-patterns.md", "skills/creative/touchdesigner-mcp/references/operator-tips.md", "skills/creative/touchdesigner-mcp/references/operators.md", "skills/creative/touchdesigner-mcp/references/panel-ui.md", "skills/creative/touchdesigner-mcp/references/particles.md", "skills/creative/touchdesigner-mcp/references/pitfalls.md", "skills/creative/touchdesigner-mcp/references/postfx.md", "skills/creative/touchdesigner-mcp/references/projection-mapping.md", "skills/creative/touchdesigner-mcp/references/python-api.md", "skills/creative/touchdesigner-mcp/references/replicator.md", "skills/creative/touchdesigner-mcp/references/troubleshooting.md"]
+"skills/creative/touchdesigner-mcp/scripts" = ["skills/creative/touchdesigner-mcp/scripts/setup.sh"]
+"skills/data-science" = ["skills/data-science/DESCRIPTION.md"]
+"skills/data-science/jupyter-live-kernel" = ["skills/data-science/jupyter-live-kernel/SKILL.md"]
+"skills/dogfood" = ["skills/dogfood/SKILL.md"]
+"skills/dogfood/references" = ["skills/dogfood/references/issue-taxonomy.md"]
+"skills/dogfood/templates" = ["skills/dogfood/templates/dogfood-report-template.md"]
+"skills/email" = ["skills/email/DESCRIPTION.md"]
+"skills/email/himalaya" = ["skills/email/himalaya/SKILL.md"]
+"skills/email/himalaya/references" = ["skills/email/himalaya/references/configuration.md", "skills/email/himalaya/references/message-composition.md"]
+"skills/github" = ["skills/github/DESCRIPTION.md"]
+"skills/github/codebase-inspection" = ["skills/github/codebase-inspection/SKILL.md"]
+"skills/github/github-auth" = ["skills/github/github-auth/SKILL.md"]
+"skills/github/github-auth/scripts" = ["skills/github/github-auth/scripts/gh-env.sh"]
+"skills/github/github-code-review" = ["skills/github/github-code-review/SKILL.md"]
+"skills/github/github-code-review/references" = ["skills/github/github-code-review/references/review-output-template.md"]
+"skills/github/github-issues" = ["skills/github/github-issues/SKILL.md"]
+"skills/github/github-issues/templates" = ["skills/github/github-issues/templates/bug-report.md", "skills/github/github-issues/templates/feature-request.md"]
+"skills/github/github-pr-workflow" = ["skills/github/github-pr-workflow/SKILL.md"]
+"skills/github/github-pr-workflow/references" = ["skills/github/github-pr-workflow/references/ci-troubleshooting.md", "skills/github/github-pr-workflow/references/conventional-commits.md"]
+"skills/github/github-pr-workflow/templates" = ["skills/github/github-pr-workflow/templates/pr-body-bugfix.md", "skills/github/github-pr-workflow/templates/pr-body-feature.md"]
+"skills/github/github-repo-management" = ["skills/github/github-repo-management/SKILL.md"]
+"skills/github/github-repo-management/references" = ["skills/github/github-repo-management/references/github-api-cheatsheet.md"]
+"skills/index-cache" = ["skills/index-cache/anthropics_skills_skills_.json", "skills/index-cache/claude_marketplace_anthropics_skills.json", "skills/index-cache/lobehub_index.json", "skills/index-cache/openai_skills_skills_.json"]
+"skills/media" = ["skills/media/DESCRIPTION.md"]
+"skills/media/gif-search" = ["skills/media/gif-search/SKILL.md"]
+"skills/media/heartmula" = ["skills/media/heartmula/SKILL.md"]
+"skills/media/songsee" = ["skills/media/songsee/SKILL.md"]
+"skills/media/youtube-content" = ["skills/media/youtube-content/SKILL.md"]
+"skills/media/youtube-content/references" = ["skills/media/youtube-content/references/output-formats.md"]
+"skills/media/youtube-content/scripts" = ["skills/media/youtube-content/scripts/fetch_transcript.py"]
+"skills/mlops" = ["skills/mlops/DESCRIPTION.md"]
+"skills/mlops/evaluation" = ["skills/mlops/evaluation/DESCRIPTION.md"]
+"skills/mlops/evaluation/lm-evaluation-harness" = ["skills/mlops/evaluation/lm-evaluation-harness/SKILL.md"]
+"skills/mlops/evaluation/lm-evaluation-harness/references" = ["skills/mlops/evaluation/lm-evaluation-harness/references/api-evaluation.md", "skills/mlops/evaluation/lm-evaluation-harness/references/benchmark-guide.md", "skills/mlops/evaluation/lm-evaluation-harness/references/custom-tasks.md", "skills/mlops/evaluation/lm-evaluation-harness/references/distributed-eval.md"]
+"skills/mlops/evaluation/weights-and-biases" = ["skills/mlops/evaluation/weights-and-biases/SKILL.md"]
+"skills/mlops/evaluation/weights-and-biases/references" = ["skills/mlops/evaluation/weights-and-biases/references/artifacts.md", "skills/mlops/evaluation/weights-and-biases/references/integrations.md", "skills/mlops/evaluation/weights-and-biases/references/sweeps.md"]
+"skills/mlops/huggingface-hub" = ["skills/mlops/huggingface-hub/SKILL.md"]
+"skills/mlops/inference" = ["skills/mlops/inference/DESCRIPTION.md"]
+"skills/mlops/inference/llama-cpp" = ["skills/mlops/inference/llama-cpp/SKILL.md"]
+"skills/mlops/inference/llama-cpp/references" = ["skills/mlops/inference/llama-cpp/references/advanced-usage.md", "skills/mlops/inference/llama-cpp/references/hub-discovery.md", "skills/mlops/inference/llama-cpp/references/optimization.md", "skills/mlops/inference/llama-cpp/references/quantization.md", "skills/mlops/inference/llama-cpp/references/server.md", "skills/mlops/inference/llama-cpp/references/troubleshooting.md"]
+"skills/mlops/inference/vllm" = ["skills/mlops/inference/vllm/SKILL.md"]
+"skills/mlops/inference/vllm/references" = ["skills/mlops/inference/vllm/references/optimization.md", "skills/mlops/inference/vllm/references/quantization.md", "skills/mlops/inference/vllm/references/server-deployment.md", "skills/mlops/inference/vllm/references/troubleshooting.md"]
+"skills/mlops/models" = ["skills/mlops/models/DESCRIPTION.md"]
+"skills/mlops/models/audiocraft" = ["skills/mlops/models/audiocraft/SKILL.md"]
+"skills/mlops/models/audiocraft/references" = ["skills/mlops/models/audiocraft/references/advanced-usage.md", "skills/mlops/models/audiocraft/references/troubleshooting.md"]
+"skills/mlops/models/segment-anything" = ["skills/mlops/models/segment-anything/SKILL.md"]
+"skills/mlops/models/segment-anything/references" = ["skills/mlops/models/segment-anything/references/advanced-usage.md", "skills/mlops/models/segment-anything/references/troubleshooting.md"]
+"skills/note-taking" = ["skills/note-taking/DESCRIPTION.md"]
+"skills/note-taking/obsidian" = ["skills/note-taking/obsidian/SKILL.md"]
+"skills/productivity" = ["skills/productivity/DESCRIPTION.md"]
+"skills/productivity/airtable" = ["skills/productivity/airtable/SKILL.md"]
+"skills/productivity/google-workspace" = ["skills/productivity/google-workspace/SKILL.md"]
+"skills/productivity/google-workspace/references" = ["skills/productivity/google-workspace/references/gmail-search-syntax.md"]
+"skills/productivity/google-workspace/scripts" = ["skills/productivity/google-workspace/scripts/_hermes_home.py", "skills/productivity/google-workspace/scripts/google_api.py", "skills/productivity/google-workspace/scripts/gws_bridge.py", "skills/productivity/google-workspace/scripts/setup.py"]
+"skills/productivity/maps" = ["skills/productivity/maps/SKILL.md"]
+"skills/productivity/maps/scripts" = ["skills/productivity/maps/scripts/maps_client.py"]
+"skills/productivity/nano-pdf" = ["skills/productivity/nano-pdf/SKILL.md"]
+"skills/productivity/notion" = ["skills/productivity/notion/SKILL.md"]
+"skills/productivity/notion/references" = ["skills/productivity/notion/references/block-types.md"]
+"skills/productivity/ocr-and-documents" = ["skills/productivity/ocr-and-documents/DESCRIPTION.md", "skills/productivity/ocr-and-documents/SKILL.md"]
+"skills/productivity/ocr-and-documents/scripts" = ["skills/productivity/ocr-and-documents/scripts/extract_marker.py", "skills/productivity/ocr-and-documents/scripts/extract_pymupdf.py"]
+"skills/productivity/petdex" = ["skills/productivity/petdex/SKILL.md"]
+"skills/productivity/teams-meeting-pipeline" = ["skills/productivity/teams-meeting-pipeline/SKILL.md"]
+"skills/research" = ["skills/research/DESCRIPTION.md"]
+"skills/research/arxiv" = ["skills/research/arxiv/SKILL.md"]
+"skills/research/arxiv/scripts" = ["skills/research/arxiv/scripts/search_arxiv.py"]
+"skills/research/blogwatcher" = ["skills/research/blogwatcher/SKILL.md"]
+"skills/research/llm-wiki" = ["skills/research/llm-wiki/SKILL.md"]
+"skills/research/polymarket" = ["skills/research/polymarket/SKILL.md"]
+"skills/research/polymarket/references" = ["skills/research/polymarket/references/api-endpoints.md"]
+"skills/research/polymarket/scripts" = ["skills/research/polymarket/scripts/polymarket.py"]
+"skills/research/research-paper-writing" = ["skills/research/research-paper-writing/SKILL.md"]
+"skills/research/research-paper-writing/references" = ["skills/research/research-paper-writing/references/autoreason-methodology.md", "skills/research/research-paper-writing/references/checklists.md", "skills/research/research-paper-writing/references/citation-workflow.md", "skills/research/research-paper-writing/references/experiment-patterns.md", "skills/research/research-paper-writing/references/human-evaluation.md", "skills/research/research-paper-writing/references/paper-types.md", "skills/research/research-paper-writing/references/reviewer-guidelines.md", "skills/research/research-paper-writing/references/sources.md", "skills/research/research-paper-writing/references/writing-guide.md"]
+"skills/research/research-paper-writing/templates" = ["skills/research/research-paper-writing/templates/README.md"]
+"skills/research/research-paper-writing/templates/aaai2026" = ["skills/research/research-paper-writing/templates/aaai2026/README.md", "skills/research/research-paper-writing/templates/aaai2026/aaai2026-unified-supp.tex", "skills/research/research-paper-writing/templates/aaai2026/aaai2026-unified-template.tex", "skills/research/research-paper-writing/templates/aaai2026/aaai2026.bib", "skills/research/research-paper-writing/templates/aaai2026/aaai2026.bst", "skills/research/research-paper-writing/templates/aaai2026/aaai2026.sty"]
+"skills/research/research-paper-writing/templates/acl" = ["skills/research/research-paper-writing/templates/acl/README.md", "skills/research/research-paper-writing/templates/acl/acl.sty", "skills/research/research-paper-writing/templates/acl/acl_latex.tex", "skills/research/research-paper-writing/templates/acl/acl_lualatex.tex", "skills/research/research-paper-writing/templates/acl/acl_natbib.bst", "skills/research/research-paper-writing/templates/acl/anthology.bib.txt", "skills/research/research-paper-writing/templates/acl/custom.bib", "skills/research/research-paper-writing/templates/acl/formatting.md"]
+"skills/research/research-paper-writing/templates/colm2025" = ["skills/research/research-paper-writing/templates/colm2025/README.md", "skills/research/research-paper-writing/templates/colm2025/colm2025_conference.bib", "skills/research/research-paper-writing/templates/colm2025/colm2025_conference.bst", "skills/research/research-paper-writing/templates/colm2025/colm2025_conference.pdf", "skills/research/research-paper-writing/templates/colm2025/colm2025_conference.sty", "skills/research/research-paper-writing/templates/colm2025/colm2025_conference.tex", "skills/research/research-paper-writing/templates/colm2025/fancyhdr.sty", "skills/research/research-paper-writing/templates/colm2025/math_commands.tex", "skills/research/research-paper-writing/templates/colm2025/natbib.sty"]
+"skills/research/research-paper-writing/templates/iclr2026" = ["skills/research/research-paper-writing/templates/iclr2026/fancyhdr.sty", "skills/research/research-paper-writing/templates/iclr2026/iclr2026_conference.bib", "skills/research/research-paper-writing/templates/iclr2026/iclr2026_conference.bst", "skills/research/research-paper-writing/templates/iclr2026/iclr2026_conference.pdf", "skills/research/research-paper-writing/templates/iclr2026/iclr2026_conference.sty", "skills/research/research-paper-writing/templates/iclr2026/iclr2026_conference.tex", "skills/research/research-paper-writing/templates/iclr2026/math_commands.tex", "skills/research/research-paper-writing/templates/iclr2026/natbib.sty"]
+"skills/research/research-paper-writing/templates/icml2026" = ["skills/research/research-paper-writing/templates/icml2026/algorithm.sty", "skills/research/research-paper-writing/templates/icml2026/algorithmic.sty", "skills/research/research-paper-writing/templates/icml2026/example_paper.bib", "skills/research/research-paper-writing/templates/icml2026/example_paper.pdf", "skills/research/research-paper-writing/templates/icml2026/example_paper.tex", "skills/research/research-paper-writing/templates/icml2026/fancyhdr.sty", "skills/research/research-paper-writing/templates/icml2026/icml2026.bst", "skills/research/research-paper-writing/templates/icml2026/icml2026.sty", "skills/research/research-paper-writing/templates/icml2026/icml_numpapers.pdf"]
+"skills/research/research-paper-writing/templates/neurips2025" = ["skills/research/research-paper-writing/templates/neurips2025/Makefile", "skills/research/research-paper-writing/templates/neurips2025/extra_pkgs.tex", "skills/research/research-paper-writing/templates/neurips2025/main.tex", "skills/research/research-paper-writing/templates/neurips2025/neurips.sty"]
+"skills/smart-home" = ["skills/smart-home/DESCRIPTION.md"]
+"skills/smart-home/openhue" = ["skills/smart-home/openhue/SKILL.md"]
+"skills/social-media" = ["skills/social-media/DESCRIPTION.md"]
+"skills/social-media/xurl" = ["skills/social-media/xurl/SKILL.md"]
+"skills/software-development/hermes-agent-skill-authoring" = ["skills/software-development/hermes-agent-skill-authoring/SKILL.md"]
+"skills/software-development/node-inspect-debugger" = ["skills/software-development/node-inspect-debugger/SKILL.md"]
+"skills/software-development/plan" = ["skills/software-development/plan/SKILL.md"]
+"skills/software-development/python-debugpy" = ["skills/software-development/python-debugpy/SKILL.md"]
+"skills/software-development/requesting-code-review" = ["skills/software-development/requesting-code-review/SKILL.md"]
+"skills/software-development/simplify-code" = ["skills/software-development/simplify-code/SKILL.md"]
+"skills/software-development/spike" = ["skills/software-development/spike/SKILL.md"]
+"skills/software-development/systematic-debugging" = ["skills/software-development/systematic-debugging/SKILL.md"]
+"skills/software-development/test-driven-development" = ["skills/software-development/test-driven-development/SKILL.md"]
+"skills/yuanbao" = ["skills/yuanbao/SKILL.md"]
+
+[tool.setuptools.package-data]
+hermes_cli = ["web_dist/**/*", "tui_dist/**/*", "scripts/install.sh", "scripts/install.ps1"]
+gateway = ["assets/**/*"]
+plugins = [
+  "*/dashboard/manifest.json",
+  "*/dashboard/dist/*",
+  "*/dashboard/dist/**/*",
+  # Plugin discovery (hermes_cli/plugins.py) reads a plugin.yaml/plugin.yml
+  # manifest from each bundled plugin directory to register it. Wheels only
+  # carry files declared here, so without this glob the wheel ships every
+  # plugin's Python code but none of its manifests — the scan finds zero
+  # plugins and all gateway platforms fail with "No adapter available for
+  # <platform>" (#34034), web-search providers go missing (#28149), etc.
+  "**/plugin.yaml",
+  "**/plugin.yml",
+  "**/README.md",
+]
+
+[tool.setuptools.packages.find]
+include = ["agent", "agent.*", "tools", "tools.*", "hermes_cli", "hermes_cli.*", "gateway", "gateway.*", "tui_gateway", "tui_gateway.*", "cron", "cron.*", "acp_adapter", "plugins", "plugins.*", "providers", "providers.*", "llm_ar", "llm_ar.*", "hermes_state_core", "hermes_state_core.*", "universe_bridge", "universe_bridge.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: marks tests requiring external services (API keys, Modal, etc.)",
+    "real_concurrent_gate: opt out of the autouse stub that disables _detect_concurrent_hermes_instances",
+]
+# integration tests take way too long to run in the normal CI environments
+addopts = "-m 'not integration'"
+
+[tool.ty.environment]
+python-version = "3.13"
+
+[tool.ty.rules]
+unknown-argument = "warn"
+redundant-cast = "ignore"
+
+[tool.ruff]
+preview = true  # required for PLW1514 (unspecified-encoding) — preview rule
+
+[tool.ruff.lint]
+# All other lints are intentionally disabled (see comment history on this
+# file) while we wrangle typechecks — but PLW1514 is too load-bearing to
+# keep off.  Bare open()/read_text()/write_text() in text mode defaults to
+# the system locale encoding on Windows (cp1252 on US-locale installs),
+# which silently corrupts any non-ASCII file content.  We had three
+# separate Windows sandbox regressions in one debug session before
+# adding the explicit encoding.  This rule keeps new code honest.
+select = ["PLW1514"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests can intentionally exercise locale-encoding edge cases.
+"tests/**" = ["PLW1514"]
+# Skills and plugins are partially user-authored — their own conventions.
+"skills/**" = ["PLW1514"]
+"optional-skills/**" = ["PLW1514"]
+"plugins/**" = ["PLW1514"]

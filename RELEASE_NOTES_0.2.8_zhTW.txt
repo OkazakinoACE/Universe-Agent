@@ -1,0 +1,33 @@
+LLM A.R. 0.3.4 發行說明
+
+本版修正 0.2.7 在「修復／更新」模式下，只信任單一全域 install.plist，導致既有 0.2.7 程式與 Gateway 明明正常，卻因舊清理流程隔離管理紀錄而被拒絕升級的問題。
+
+修復／更新拓撲復原
+- 新的控制面狀態位置：/Library/Application Support/HermesAgent/LLM-AR-State
+- 依序驗證目前 manifest、前版 manifest、隔離區 manifest。
+- manifest 不可用時，可由 root 擁有且不可寫的 LLM-AR 程式樹、Runtime Gateway plist、Runtime config 交叉重建拓撲。
+- 復原後保留 Runtime、Workspace、Telegram、Primary SQL、模型與記憶，只更新受保護程式樹與 Schema。
+- 不把舊版程式目錄存在與否當成升級真值。
+
+磁碟壓力閉環
+- SOFT_WATERMARK 固定預設 70%，HARD_WATERMARK 固定預設 85%，EMERGENCY 為 95%。
+- 設定模型、修復更新及設定 embedding 時，使用 statvfs 依實際 Runtime 所在 Volume 解析 byte limit，寫入 config.yaml。
+- SOFT：延後 Vector Rebuild、縮小 Vector Sync batch。
+- HARD：阻斷背景 Memory Promotion、Vector Rebuild、Vector Incremental Sync；釋放預配置 AUTHORITATIVE reserve。
+- User Message、Request、Transactional Outbox 仍走 Primary SQL AUTHORITATIVE lane；遇 disk-full 時釋放 reserve 並只重試一次。
+- 被延後的 Memory Promotion 進入具 idempotency 的 durable queue，壓力恢復後由 Gateway 排空。
+- 實體檔案系統已完全滿、唯讀或硬體故障時，任何軟體都不能保證寫入；本版提供的是確定優先序、背壓與有限保留空間，不做不實的 100% 保證。
+
+Vector RAG 仍為選用功能
+- 未設定 embedding：不建立 Vector DB，SQL/FTS 正常運作。
+- 設定 embedding：Endpoint 驗證後建立 shadow generation，驗證成功才原子切換。
+- HARD 壓力時不啟動初始建立／重建，設定會安全還原。
+
+Hermes 核心版本：0.18.2
+LLM A.R. 架構版本：0.2.8
+
+0.2.8 同版本安裝封裝修復
+- 修正 setuptools package discovery 未包含頂層 llm_ar package，導致受保護 venv 安裝後無法直接 import llm_ar.storage_pressure。
+- 安裝器在依賴安裝完成與 Runtime 權限切換後，都會使用受保護 venv Python 執行頂層 llm_ar import smoke test。
+- Runtime Python 執行會清除外部 PYTHONPATH/PYTHONHOME 並停用 user site，避免管理員環境污染。
+- 架構版本維持 0.2.8。

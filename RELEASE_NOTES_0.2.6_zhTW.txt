@@ -1,0 +1,15 @@
+LLM A.R. 0.2.6
+================
+
+本版依據 AI Agent 完整閉環邏輯概念設計書 v1.5 與架構對照總表升級：
+- 管理選單第二項改為「修復／更新」，可對既有安裝直接升級程式架構並保留 Runtime/Workspace。
+- 控制面加入同交易 Outbox、Inbox 去重、CAS 與 Fencing Epoch。
+- 工具契約加入六類 side_effect_guarantee 與延遲/被動對帳資料結構。
+- 記憶加入 Minimal Bitemporal、memory_current Hard Scope Gate、Supersession 與 Trust Provenance。
+- 模型輸出加入 Attempt Commit Barrier；未 Commit 的 partial stream 不可驅動工具。
+- 加入 FAILED_WITH_RESIDUAL_EFFECTS、residual_effects 與 DAG Park Resource Ledger。
+- 全部使用者介面與檔名改用 LLM A.R. 0.2.6。
+- 模型呼叫現在經 ADMISSION/PREFILL/DECODE/COMMIT 四階段；物理容量探測為短 TTL 軟租約，失敗 attempt 不得授權工具。
+- Tool Gateway 會為已 Commit 的模型工具呼叫建立 operation，並依六類契約處理 Timeout、唯讀對帳與未知結果。
+- 「修復／更新」可偵測既有 0.2.5 受保護安裝，保留 Runtime/Workspace 並遷移至新的 LLM A.R. 路徑；只有新安裝驗證成功後才封存舊程式。
+- 新增 LLM_AR_V15_COMPLIANCE.md 與升級操作說明。

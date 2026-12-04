@@ -1,0 +1,2 @@
+{"tid": "T07", "run_no": 1, "wall_s": 59.0, "rc": 0, "timed_out": false, "checks": [{"check": "T07-1", "pass": 0, "why": "重跑確認：仍答錯（value 不是 42）"}]}
+{"tid": "ISOLATION", "memories_max_mtime_ns": {"before": 1, "after": 1, "same": true}, "sessions_file_count": {"before": 2, "after": 2, "same": true}}

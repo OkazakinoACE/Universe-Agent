@@ -1,0 +1,171 @@
+model:
+  provider: custom
+  default: /path/on-a-server/to/A-model
+  model: /path/on-a-server/to/A-model
+  display_name: 我的 A 主模型
+  base_url: http://127.0.0.1:8766/v1
+  context_length: 262144
+  # 0.3：generic custom endpoint 建議省略 max_tokens，讓 Server 使用自己的安全預設。
+  # 若你確實需要固定單次輸出上限，可明確設定，例如：max_tokens: 8192
+  api_mode: chat_completions
+  ar_role: A
+  # 由 configure_llm_ar.py 的真正多模態傳輸探測寫入；不要只靠模型名稱猜測。
+  supports_vision: true
+  vision_capability:
+    status: verified
+    method: multimodal_transport_probe
+    contract_version: llm_ar.vision.v0.2.9
+
+context:
+  engine: llm_ar
+  llm_ar:
+    model_roles: A/R
+    event_controller_version: "0.2.8"  # 事件控制器 Schema 保持相容
+    vision_policy:
+      owner: A
+      prefer_native_a: true
+      allow_dedicated_fallback: true
+      allow_r_fallback: false
+      block_unverified_implicit_fallback: true
+      suppress_redundant_vision_tool_on_native_turn: true
+
+    # 0.2.9：背景事件式 Small Context。R 單工處理不可變 Snapshot；未選尾端原樣保留。
+    trigger_threshold: 0.55
+    emergency_threshold: 0.90
+    protect_last_exchanges: 2
+    scan_after_exchanges: 4
+    scan_interval_exchanges: 1
+    min_event_exchanges: 2
+    plan_confidence: 0.65
+    plan_max_tokens: 2048
+    summary_max_tokens: 8192
+    b_context_length: 1000000
+    warm_event_soft_limit: 5
+    warm_token_high_water: 100000
+    warm_token_low_water: 60000
+    retain_latest_warm_events: 1
+
+    # 相容保留：0.1.9 起的長任務 B 分層工具上下文。
+    # 小於 soft 的工具結果直接交給 A；soft 以上由 B 判斷；hard 以上強制壓縮。
+    tool_result_soft_tokens: 8000
+    tool_result_hard_tokens: 20000
+    tool_line_trigger: 1200
+    tool_repetition_trigger: 0.35
+    tool_decision_confidence: 0.55
+
+    # 超大型工具結果採 chunk -> recursive reduce，不把整份原文一次塞給 B。
+    tool_chunk_tokens: 32000
+    max_tool_chunk_count: 64
+    max_reduce_group: 16
+    tool_summary_max_tokens: 3072
+
+    # 同一個使用者長任務內，多輪 tool call/result 形成 incremental checkpoint。
+    checkpoint_after_tool_rounds: 6
+    checkpoint_force_after_tool_rounds: 12
+    protect_last_tool_rounds: 2
+    checkpoint_max_tokens: 4096
+    checkpoint_confidence: 0.55
+
+    # B 規劃／摘要採 Structured JSON、reasoning 欄位適配與有限修復；仍失敗則保留 raw。
+    b_json_repair_attempts: 2
+    b_request_timeout: 300
+    b_structured_output: true
+    b_disable_thinking: true
+    background_enabled: true
+    background_wait_seconds: 180
+    background_failure_backoff_seconds: 20
+    background_max_lag_exchanges: 24
+    planner_safe_fraction: 0.80
+    fallback_excerpt_chars: 4000
+
+    # A 可透過 ar_context_search / ar_context_expand 按需取回。
+    expand_default_chars: 4000
+    # store_root: /optional/private/path  # 預設為 ~/.hermes/ar_context
+
+compression:
+  enabled: true
+  in_place: true
+
+auxiliary:
+  compression:
+    provider: custom
+    model: /path/on-b-server/to/B-model
+    display_name: 我的 B 長上下文模型
+    base_url: http://127.0.0.1:8767/v1
+    context_length: 1000000
+    timeout: 300
+    api_mode: chat_completions
+    ar_role: R
+    # 這只是能力紀錄；即使 R 本身是 VLM，也不會自動接手即時圖片。
+    supports_vision: false
+
+  # 選用：只有 LLM A 經探測為文字模型時才使用。必須是與 R 不同的專用後端，
+  # 並透過 LLM_AR.command -> 設定模型 -> 設定專用視覺模型寫入。
+  vision:
+    provider: custom
+    model: /path/to/dedicated-vision-model
+    display_name: 專用視覺模型
+    base_url: http://127.0.0.1:8769/v1
+    api_mode: chat_completions
+    supports_vision: true
+    dedicated: true
+    ar_role: VISION_FALLBACK
+
+agent:
+  image_input_mode: auto
+
+# LLM A.R. 0.3.4 儲存壓力仲裁。設定模型／修復更新時會依實際 Volume
+# 自動解析 total bytes，並寫入 soft/hard/emergency 的實際 byte limit。
+storage_pressure:
+  enabled: true
+  monitored_path: ~/.hermes
+  soft_watermark: 0.70
+  hard_watermark: 0.85
+  emergency_watermark: 0.95
+  minimum_free_bytes: 268435456
+  minimum_free_inodes: 4096
+  # 下列值由安裝／設定流程依 Volume 自動填入，不建議手動猜測。
+  authoritative_reserve_bytes: 33554432
+  authoritative_reserve_path: ~/.hermes/reserve/authoritative.reserve
+  resolved_volume_total_bytes: 0
+  soft_limit_bytes: 0
+  hard_limit_bytes: 0
+  emergency_limit_bytes: 0
+  policy_version: llm-ar.storage-pressure.v0.2.8
+  arbitration:
+    soft: [defer_vector_rebuild, reduce_vector_sync_batch]
+    hard:
+      - block_background_memory_promotion
+      - block_vector_rebuild
+      - block_vector_incremental_sync
+      - release_authoritative_reserve
+    protected: [user_message_primary_sql, request_outbox]
+
+# Embedding 與 Vector RAG 都是選用功能。未設定時不建立向量資料庫。
+# 下列內容只應由「設定 embedding 模型」在 endpoint 驗證成功後寫入。
+embedding:
+  default:
+    provider: openai_compatible
+    base_url: http://127.0.0.1:8769/v1
+    model: /api/model/id/of/embedding-model
+    dimensions: 1024
+    api_key: ""
+    verified: true
+    timeout_seconds: 30
+    batch_size: 32
+    max_input_chars: 24000
+    schema: llm-ar.embedding.v0.2.8
+
+vector_rag:
+  enabled: true
+  backend: sqlite_local
+  database_path: ~/.hermes/vector/llm_ar_vector.db
+  embedding_profile: default
+  index_memory_claims: true
+  index_messages: true
+  hybrid_retrieval: true
+  hard_scope_sql_revalidation: true
+  read_your_writes_overlay: true
+  shadow_generation_rebuild: true
+  background_sync_seconds: 30
+  schema: llm-ar.vector-rag.v0.2.8

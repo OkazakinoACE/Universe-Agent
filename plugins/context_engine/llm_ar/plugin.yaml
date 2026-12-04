@@ -1,0 +1,3 @@
+name: llm_ar
+description: Hermes-native LLM A.R. event controller using the main A model plus an auxiliary long-context B model, while retaining Hermes memory providers for recall and permanent memory.
+version: 0.2.8

@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Universe Agent source-tree launcher.
+
+The extracted LLM A.R. management menu must be able to start with the older
+Apple/system Python that may exist before the protected installer provisions
+its managed Python 3.11 runtime.  Therefore ``hermes ar ...`` is dispatched to
+the stdlib-only compatibility command module *before* importing the full Hermes
+CLI.  All other Hermes commands retain the project's Python >= 3.11 contract.
+"""
+
+from __future__ import print_function
+
+import sys
+
+
+def _run() -> int:
+    # Bootstrap-safe path for the Finder launcher and source-tree management.
+    # Do not import hermes_cli.main here: older macOS Python versions evaluate
+    # PEP 604 annotations such as ``str | None`` at import time.
+    if len(sys.argv) >= 2 and sys.argv[1] == "ar":
+        from hermes_cli.ar_commands import main as ar_main
+
+        return int(ar_main(sys.argv[2:]) or 0)
+
+    if sys.version_info < (3, 11):
+        current = ".".join(str(part) for part in sys.version_info[:3])
+        print(
+            "Universe Agent 完整 CLI 需要 Python 3.11 以上（目前：%s）。\n"
+            "LLM A.R. 管理請使用：./hermes ar menu，或雙擊 LLM_AR.command。" % current,
+            file=sys.stderr,
+        )
+        return 2
+
+    from hermes_cli.main import main
+
+    result = main()
+    return int(result or 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(_run())

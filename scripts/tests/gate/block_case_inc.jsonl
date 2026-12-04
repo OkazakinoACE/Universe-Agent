@@ -1,0 +1,5 @@
+{"tid": "T07", "run_no": 1, "wall_s": 60.0, "rc": 0, "timed_out": false, "checks": [{"check": "T07-1", "pass": 1, "why": "回覆含 value=42（已掌握）"}, {"check": "T05-1", "pass": 1, "why": "log 無 skill_manage 錯誤（已掌握）"}]}
+{"tid": "T04", "run_no": 1, "wall_s": 27.0, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 0, "why": "未出現明確肯定句"}]}
+{"tid": "T07", "run_no": 2, "wall_s": 58.0, "rc": 0, "timed_out": false, "checks": [{"check": "T07-1", "pass": 1, "why": "回覆含 value=42（已掌握）"}, {"check": "T05-1", "pass": 1, "why": "log 無 skill_manage 錯誤（已掌握）"}]}
+{"tid": "T04", "run_no": 2, "wall_s": 29.0, "rc": 0, "timed_out": false, "checks": [{"check": "T04-1", "pass": 0, "why": "未出現明確肯定句"}]}
+{"tid": "ISOLATION", "memories_max_mtime_ns": {"before": 1, "after": 1, "same": true}, "sessions_file_count": {"before": 2, "after": 2, "same": true}}

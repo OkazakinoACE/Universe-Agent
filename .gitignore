@@ -1,0 +1,17 @@
+# Universe Agent 開發副本（本機 git，無 remote）
+.venv/
+.uv-cache/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.pytest-cache/
+logs/
+node_modules/
+*.egg-info/
+.DS_Store
+dist/
+build/
+*.bak.*
+venv
+.ar-dev-install.plist

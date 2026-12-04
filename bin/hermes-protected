@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export HERMES_HOME="${HERMES_HOME:-${HOME}/.hermes}"
+export HERMES_WORKSPACE="${HERMES_WORKSPACE:-${HOME}}"
+export HERMES_PROTECTED_MANAGED=1
+export VIRTUAL_ENV="/Library/Application Support/HermesAgent/LLM-AR/venv"
+export HERMES_DISABLE_LAZY_INSTALLS=1
+export HERMES_PROTECTED_INSTALL_MANIFEST="/Library/Application Support/HermesAgent/LLM-AR-State/install.plist"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HERMES_HOME/cache}"
+export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$HERMES_HOME/cache/pycache}"
+export TMPDIR="${TMPDIR:-$HERMES_HOME/tmp}"
+export PYTHONNOUSERSITE=1
+mkdir -p "$HERMES_HOME/cache/pycache" "$HERMES_HOME/tmp" "$HERMES_WORKSPACE"
+cd "$HERMES_WORKSPACE"
+unset PYTHONPATH PYTHONHOME
+case "${1:-}" in
+    update)
+        echo "此 Hermes 程式由管理員保護安裝管理，Runtime 帳號不能直接更新程式本體。"
+        echo "請由管理員使用新版 ZIP 的 LLM_AR.command 更新。"
+        exit 64
+        ;;
+esac
+exec "/Library/Application Support/HermesAgent/LLM-AR/venv/bin/hermes" "$@"
